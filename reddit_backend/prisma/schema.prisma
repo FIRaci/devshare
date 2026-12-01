@@ -36,6 +36,8 @@ model User {
   notificationsReceived  Notification[] @relation("UserNotifications")
   notificationsTriggered Notification[] @relation("NotificationActor")
   bookmarks              Bookmark[]
+  repositories           Repository[]   @relation("UserRepositories")
+  repoStars              RepoStar[]
 }
 
 model Subreddit {
@@ -74,6 +76,9 @@ model Post {
   comments Comment[]
   votes    Vote[]
   bookmarks Bookmark[]
+
+  repositoryId String?
+  repository   Repository? @relation("PostRepository", fields: [repositoryId], references: [id], onDelete: SetNull)
 
   @@index([subredditId, createdAt])
   @@index([createdAt])
@@ -185,4 +190,89 @@ model Bookmark {
 
   @@id([userId, postId])
   @@index([userId, createdAt])
+}
+
+model Repository {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @default("")
+  isPrivate   Boolean  @default(false)
+  stars       Int      @default(0)
+  forks       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ownerId     String
+  owner       User     @relation("UserRepositories", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  branches    RepoBranch[]
+  commits     RepoCommit[]
+  files       RepoFile[]
+  starredBy   RepoStar[]
+  posts       Post[]   @relation("PostRepository")
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+  @@index([isPrivate, createdAt])
+}
+
+model RepoStar {
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repoId    String
+  repo      Repository @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@id([userId, repoId])
+}
+
+model RepoBranch {
+  id        String   @id @default(cuid())
+  name      String   @default("main")
+  isDefault Boolean  @default(true)
+  repoId    String
+  repo      Repository @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  commits   RepoCommit[]
+
+  @@unique([repoId, name])
+}
+
+model RepoCommit {
+  id         String   @id @default(cuid())
+  hash       String   // 7-character short SHA or 40-char hash
+  message    String
+  authorName String
+  authorId   String?
+  createdAt  DateTime @default(now())
+
+  repoId     String
+  repo       Repository @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  branchId   String?
+  branch     RepoBranch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  // Array of { path: string, type: "CREATE"|"UPDATE"|"DELETE", additions: number, deletions: number, diffSnippet?: string }
+  changes    Json
+
+  files      RepoFile[]
+
+  @@index([repoId, createdAt])
+}
+
+model RepoFile {
+  id        String   @id @default(cuid())
+  path      String   // e.g. "src/index.ts", "README.md"
+  content   String   // File text content
+  size      Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  repoId    String
+  repo      Repository @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  lastCommitId String?
+  lastCommit   RepoCommit? @relation(fields: [lastCommitId], references: [id], onDelete: SetNull)
+
+  @@unique([repoId, path])
+  @@index([repoId, path])
 }

@@ -1,5 +1,6 @@
 import React from 'react'
 import MarkdownRenderer from './MarkdownRenderer'
+import RepoPostBadge from './repo-post-badge'
 import { FileText, Link as LinkIcon } from 'lucide-react'
 
 export const PostPreviewCard = React.memo(function PostPreviewCard({
@@ -7,7 +8,8 @@ export const PostPreviewCard = React.memo(function PostPreviewCard({
   content = '',
   subredditName = '',
   authorName = 'you',
-  attachments = []
+  attachments = [],
+  repository = null
 }) {
   return (
     <div className="post-live-preview-card">
@@ -33,6 +35,8 @@ export const PostPreviewCard = React.memo(function PostPreviewCard({
           </p>
         )}
       </div>
+
+      {repository && <RepoPostBadge repo={repository} />}
 
       {attachments.length > 0 && (
         <div className="att-preview-strip" style={{ marginTop: 14 }}>

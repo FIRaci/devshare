@@ -7,7 +7,11 @@ import { PostAttachmentSection } from './post-attachment-section'
 import { PostModalHeader } from './post-modal-header'
 import { PostModalFooter } from './post-modal-footer'
 import { PostModalCommunityPrompt } from './post-modal-community-prompt'
+import { PostMetaSelectors } from './post-meta-selectors'
 import { useCreatePostForm } from './use-create-post-form'
+import { getToken } from './api'
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
 const CreatePostModal = React.memo(function CreatePostModal({
   subreddits = [],
@@ -16,10 +20,12 @@ const CreatePostModal = React.memo(function CreatePostModal({
   onClose,
   onSuccess,
   onExploreRedirect,
-  initialPost = null
+  initialPost = null,
+  initialRepositoryId = ''
 }) {
   const [viewMode, setViewMode] = useState('editor') // 'editor' | 'split' | 'preview'
   const [showCodeModal, setShowCodeModal] = useState(false)
+  const [repositories, setRepositories] = useState([])
 
   const {
     isEdit,
@@ -34,7 +40,15 @@ const CreatePostModal = React.memo(function CreatePostModal({
     uploadFile,
     handleInsertCodeSnippet,
     submit
-  } = useCreatePostForm({ initialPost, onSuccess, onClose })
+  } = useCreatePostForm({ initialPost, initialRepositoryId, onSuccess, onClose })
+
+  useEffect(() => {
+    const token = getToken()
+    fetch(`${API}/repos`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(r => r.json())
+      .then(d => { if (Array.isArray(d)) setRepositories(d) })
+      .catch(() => {})
+  }, [])
 
   // Lock background body scroll while modal is active
   useEffect(() => {
@@ -50,6 +64,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
   }, [subreddits, joinedSubs])
 
   const currentSub = availableSubreddits.find(s => s.id === newPost.subredditId)
+  const selectedRepo = repositories.find(r => r.id === newPost.repositoryId) || initialPost?.repository || null
 
   const renderEditorWorkspace = () => (
     <>
@@ -104,30 +119,15 @@ const CreatePostModal = React.memo(function CreatePostModal({
         ) : (
           <form onSubmit={submit} className="modal-post-form">
             <div className="modal-body modal-scroll-area">
-              <div className="blog-meta-select-bar">
-                <label className="blog-community-picker">
-                  <span className="blog-picker-label">Publishing to:</span>
-                  <select
-                    className="blog-community-select"
-                    value={newPost.subredditId}
-                    onChange={e => setNewPost(p => ({ ...p, subredditId: e.target.value }))}
-                    required
-                  >
-                    <option value="">Choose a community... *</option>
-                    {availableSubreddits.map(s => (
-                      <option key={s.id} value={s.id}>
-                        d/{s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {currentSub && (
-                  <span className="blog-community-badge">
-                    d/{currentSub.name}
-                  </span>
-                )}
-              </div>
+              <PostMetaSelectors
+                availableSubreddits={availableSubreddits}
+                subredditId={newPost.subredditId}
+                onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
+                currentSub={currentSub}
+                repositories={repositories}
+                repositoryId={newPost.repositoryId}
+                onRepositoryChange={repositoryId => setNewPost(p => ({ ...p, repositoryId }))}
+              />
 
               <div className="blog-title-group">
                 <input
@@ -154,6 +154,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                       subredditName={currentSub?.name || ''}
                       authorName={user?.username || 'you'}
                       attachments={attachments}
+                      repository={selectedRepo}
                     />
                   </div>
                 </div>
@@ -164,6 +165,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                   subredditName={currentSub?.name || ''}
                   authorName={user?.username || 'you'}
                   attachments={attachments}
+                  repository={selectedRepo}
                 />
               ) : (
                 renderEditorWorkspace()

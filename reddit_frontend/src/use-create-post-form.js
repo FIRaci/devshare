@@ -26,12 +26,13 @@ function getInitialAttachments(post) {
   return []
 }
 
-export function useCreatePostForm({ initialPost = null, onSuccess, onClose }) {
+export function useCreatePostForm({ initialPost = null, initialRepositoryId = '', onSuccess, onClose }) {
   const isEdit = Boolean(initialPost)
   const [newPost, setNewPost] = useState(() => ({
     title: initialPost?.title || '',
     content: initialPost?.content || '',
-    subredditId: initialPost?.subredditId || initialPost?.subreddit?.id || ''
+    subredditId: initialPost?.subredditId || initialPost?.subreddit?.id || '',
+    repositoryId: initialPost?.repositoryId || initialPost?.repository?.id || initialRepositoryId || ''
   }))
   const [attachments, setAttachments] = useState(() => getInitialAttachments(initialPost))
   const [attachmentsTouched, setAttachmentsTouched] = useState(false)
@@ -44,12 +45,13 @@ export function useCreatePostForm({ initialPost = null, onSuccess, onClose }) {
       setNewPost({
         title: initialPost.title || '',
         content: initialPost.content || '',
-        subredditId: initialPost.subredditId || initialPost.subreddit?.id || ''
+        subredditId: initialPost.subredditId || initialPost.subreddit?.id || '',
+        repositoryId: initialPost.repositoryId || initialPost.repository?.id || ''
       })
       setAttachments(getInitialAttachments(initialPost))
       setAttachmentsTouched(false)
     } else {
-      setNewPost({ title: '', content: '', subredditId: '' })
+      setNewPost({ title: '', content: '', subredditId: '', repositoryId: initialRepositoryId || '' })
       setAttachments([])
       setAttachmentsTouched(false)
     }
@@ -118,6 +120,7 @@ export function useCreatePostForm({ initialPost = null, onSuccess, onClose }) {
         title: newPost.title,
         content: newPost.content,
         subredditId: newPost.subredditId,
+        repositoryId: newPost.repositoryId || null,
         ...(isEdit
           ? { ...(attachmentsTouched ? { attachments } : {}) }
           : { attachments: attachments.length ? attachments : undefined }

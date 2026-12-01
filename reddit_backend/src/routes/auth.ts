@@ -69,14 +69,20 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         id: true, username: true, email: true, bio: true, avatarColor: true, avatarUrl: true, bannerUrl: true, role: true,
         karma: true, createdAt: true, subscriptions: true,
         posts: {
-          include: { subreddit: true, _count: { select: { comments: true, votes: true } }, votes: { select: { type: true, userId: true } }, bookmarks: { select: { userId: true } } },
+          include: {
+            subreddit: true,
+            _count: { select: { comments: true, votes: true } },
+            votes: { select: { type: true, userId: true } },
+            bookmarks: { select: { userId: true } },
+            repository: { select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } } }
+          },
           orderBy: { createdAt: "desc" }, take: 10
         },
         comments: {
           include: { post: { include: { subreddit: true } } },
           orderBy: { createdAt: "desc" }, take: 10
         },
-        _count: { select: { posts: true, comments: true } }
+        _count: { select: { posts: true, comments: true, repositories: true } }
       }
     });
     if (!user) { set.status = 404; return { error: "User not found" }; }
