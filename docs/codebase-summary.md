@@ -1,74 +1,86 @@
-# TỔNG KẾT DANH MỤC MÃ NGUỒN (CODEBASE SUMMARY - DEVSHARE)
+# TỔNG KẾT MÃ NGUỒN DỰ ÁN (CODEBASE SUMMARY - DEVSHARE v3.0)
 
-> **Mô hình dự án:** Monorepo (Fullstack JavaScript/TypeScript)  
-> **Cấu trúc thư mục:** `reddit_backend` (Backend API) & `reddit_frontend` (Client Web)
+> **Mô hình dự án:** Monorepo Fullstack (`reddit_backend` + `reddit_frontend` + `docs`)
 
 ---
 
-## 1. BẢN ĐỒ THƯ MỤC DỰ ÁN
+## 1. BẢN ĐỒ THƯ MỤC HIỆN TẠI
 
-```
+```text
 d:\Test3\
-├── reddit_backend/                 # Ứng dụng Backend API (Bun + Elysia + Prisma)
-│   ├── prisma/
-│   │   └── schema.prisma           # Định nghĩa cấu trúc lược đồ CSDL & Enums
-│   ├── public/uploads/             # Thư mục lưu trữ tệp tin tải lên cục bộ
-│   ├── src/
-│   │   ├── routes/                 # Định tuyến các API Endpoints
-│   │   │   ├── auth.ts             # Đăng ký, đăng nhập, lấy và sửa profile
-│   │   │   ├── posts.ts            # CRUD bài viết, vote, lưu bài, note admin
-│   │   │   ├── comments.ts         # CRUD bình luận, vote bình luận, reply
-│   │   │   ├── subreddits.ts       # Quản lý cộng đồng, thành viên, moderator
-│   │   │   ├── notifications.ts    # Danh sách thông báo, đánh dấu đã đọc
-│   │   │   └── reports.ts          # Báo cáo vi phạm nội dung
-│   │   ├── utils/
-│   │   │   └── link-preview-helper.ts # Module bóc tách OpenGraph & oEmbed
-│   │   ├── auth-guard.ts           # Middleware giải mã và xác thực Bearer JWT
-│   │   ├── db.ts                   # Khởi tạo Prisma Client, pg pool, in-memory cache
-│   │   ├── index.ts                # Điểm khởi chạy server chính, CORS, file upload
-│   │   ├── rate-limiter.ts         # Giới hạn tần suất gọi API (In-memory token bucket)
-│   │   ├── seed.ts                 # Script nạp dữ liệu mẫu ban đầu
-│   │   └── url-validator.ts        # Module lọc URL hợp lệ, chống tấn công SSRF
-│   ├── bun.lock                    # Khóa phiên bản gói phụ thuộc Bun
-│   ├── package.json                # Khai báo thư viện và script backend
-│   └── tsconfig.json               # Cấu hình TypeScript compiler
+├── reddit_backend/                       # Backend API (Bun + ElysiaJS + Prisma 7)
+│   ├── prisma/schema.prisma              # 14 Models (Social + Virtual Git) & 3 Enums
+│   ├── public/uploads/                   # Lưu trữ tệp tải lên cục bộ (tối đa 50MB)
+│   └── src/
+│       ├── index.ts                      # Entrypoint Elysia, CORS, JWT, RateLimit, Dual-mount /api
+│       ├── db.ts                         # Prisma Client, pg adapter, In-Memory LRU Cache
+│       ├── auth-guard.ts                 # Middleware giải mã Bearer JWT -> { userId, userRole }
+│       ├── rate-limiter.ts               # Giới hạn request chống spam
+│       ├── url-validator.ts              # Chặn SSRF cho link preview
+│       ├── seed.ts                       # Khởi tạo dữ liệu cộng đồng & bài viết mẫu
+│       ├── __tests__/repo-utils.test.ts  # Unit test diff, tree builder, path sanitization
+│       ├── utils/link-preview-helper.ts  # Bóc tách OpenGraph & oEmbed đa nền tảng
+│       └── routes/
+│           ├── auth.ts                   # Đăng ký, Đăng nhập, Profile & thống kê Repos
+│           ├── posts.ts                  # Feed, Vote, Save, Join Gate, Repository linking
+│           ├── comments.ts               # Comment đa cấp, Vote, Notification trigger
+│           ├── subreddits.ts             # Communities, Join/Leave, Moderators, Settings
+│           ├── repositories.ts           # Virtual Git REST API (/repos, /tree, /file, /commit, /star)
+│           ├── repo-mutations.ts         # Logic transaction khởi tạo repo & tạo commit
+│           ├── repo-query-helper.ts      # Kiểm tra quyền Private Repo & sanitize đường dẫn
+│           ├── repo-diff-calculator.ts   # Thuật toán tính Additions/Deletions & Diff lines
+│           ├── repo-tree-builder.ts      # Gom nhóm cây thư mục đệ quy theo đường dẫn
+│           ├── notifications.ts          # Quản lý & đọc thông báo người dùng
+│           ├── reports.ts                # Báo cáo nội dung vi phạm
+│           └── upload.ts                 # Tải lên tệp đa phương tiện kèm CSP headers
 │
-├── reddit_frontend/                # Ứng dụng Frontend Web (React 19 + Vite)
-│   ├── public/                     # Tài nguyên tĩnh công khai (favicon, icons)
-│   ├── src/
-│   │   ├── api.js                  # Module gọi HTTP fetch, tự động gắn JWT token
-│   │   ├── App.css                 # Toàn bộ CSS Stylesheet, biến màu sắc theme
-│   │   ├── App.jsx                 # Component trung tâm quản lý view, feed, navbar
-│   │   ├── AuthContext.jsx         # React Context cung cấp state phiên đăng nhập
-│   │   ├── AuthPage.jsx            # Modal giao diện Đăng nhập / Đăng ký
-│   │   ├── CommentComposer.jsx     # Trình soạn thảo bình luận Markdown
-│   │   ├── CreatePostModal.jsx     # Modal soạn thảo bài viết phong phú đa file
-│   │   ├── index.css               # Reset CSS và thiết lập font toàn cục
-│   │   ├── Lightbox.jsx            # Xem ảnh phóng to toàn màn hình
-│   │   ├── main.jsx                # Điểm gắn kết React vào DOM (#root)
-│   │   ├── MarkdownRenderer.jsx    # Bộ giải mã và hiển thị văn bản Markdown
-│   │   ├── MediaRenderer.jsx       # Bộ hiển thị lưới ảnh, video, embed link
-│   │   ├── ProfilePage.jsx         # Trang hồ sơ cá nhân và quản lý bài đã lưu
-│   │   └── UserAvatar.jsx          # Component hiển thị ảnh đại diện người dùng
-│   ├── index.html                  # Khung HTML gốc của Single Page App
-│   ├── package.json                # Khai báo thư viện và script frontend
-│   └── vite.config.js              # Cấu hình Vite bundler & React plugin
+├── reddit_frontend/                      # Frontend SPA (React 19 + Vite 8 + Framer Motion)
+│   └── src/
+│       ├── App.jsx, App.css              # Điều hướng trung tâm (Feed, Explore, Repos, Profile) & CSS Tokens
+│       ├── AuthContext.jsx, AuthPage.jsx # Quản lý phiên JWT & Form Đăng nhập/Đăng ký
+│       ├── api.js                        # Fetch wrapper + auto-logout khi 401
+│       ├── ExploreCommunities.jsx        # Trang khám phá cộng đồng phong cách Discord
+│       ├── sub-settings-modal.jsx        # Quản trị mô tả & Moderator cộng đồng
+│       ├── create-community-modal.jsx    # Tạo mới cộng đồng
+│       ├── CreatePostModal.jsx           # Modal 1060px soạn thảo bài viết (Editor / Split / Preview)
+│       ├── use-create-post-form.js       # State hook & submit bài viết kèm repositoryId
+│       ├── post-meta-selectors.jsx       # Chọn Cộng đồng & Đính kèm Repository
+│       ├── post-modal-header.jsx         # Tab Editor / Split View / Full Preview
+│       ├── post-modal-footer.jsx         # Thống kê từ, thời gian đọc, nút Publish
+│       ├── post-modal-community-prompt.jsx # Nhắc tham gia cộng đồng trước khi đăng bài
+│       ├── post-preview-card.jsx         # Bản xem trước trực tiếp bài viết
+│       ├── post-attachment-section.jsx   # Quản lý đính kèm Ảnh, Video, File, Link
+│       ├── notebook-editor.jsx           # Trình soạn thảo Notebook đa Cell + chuyển Raw Markdown
+│       ├── notebook-view-tabs.jsx        # Thanh chuyển chế độ Notebook/Raw & đếm số Cell
+│       ├── notebook-cell-item.jsx        # Cell Text/Code/Image kèm di chuyển & toolbar nội tại
+│       ├── notebook-add-controls.jsx     # Nút chèn xen kẽ & thêm cell ở đáy
+│       ├── notebook-image-cell.jsx       # Khối chèn ảnh giữa bài viết
+│       ├── notebook-block-parser.js      # Bộ phân tách/biên dịch 2 chiều Markdown <-> Cells
+│       ├── text-cell-toolbar.jsx         # Toolbar B/I/H2/Code/Quote/List/---/+Code cho từng Cell
+│       ├── language-combobox.jsx         # Dropdown tìm kiếm 35+ ngôn ngữ theo 9 nhóm
+│       ├── language-options.js           # Danh mục 35+ ngôn ngữ lập trình
+│       ├── language-samples.js           # Code mẫu chuẩn thực tế cho 35+ ngôn ngữ
+│       ├── language-icons.jsx, get-language-brand-icon.jsx # Logo SVG thương hiệu ngôn ngữ
+│       ├── code-syntax-highlighter.jsx   # Bộ tô màu cú pháp có LRU Cache
+│       ├── code-block-viewer.jsx         # Hiển thị Code Block kèm Wrap/Copy
+│       ├── jupyter-notebook-renderer.jsx # Kết xuất khối In [x] / Out [x] & file .ipynb
+│       ├── code-insert-modal.jsx         # Modal chèn snippet nhanh
+│       ├── MarkdownRenderer.jsx          # Trình kết xuất Markdown chống XSS
+│       ├── MediaRenderer.jsx, Lightbox.jsx # Lưới ảnh/video/oEmbed & Lightbox phóng to
+│       ├── repo-list-view.jsx            # Danh sách & tìm kiếm Repositories
+│       ├── create-repo-modal.jsx         # Modal tạo kho mã nguồn Public/Private
+│       ├── repo-container-view.jsx       # Trang chi tiết Repo (Tab Code & Commits)
+│       ├── use-repo-container.js         # State & API calls cho Repository Browser
+│       ├── repo-header.jsx               # Breadcrumb u/owner/repo, Star, Share, Upload, Create file
+│       ├── repo-file-tree.jsx            # Cây thư mục phân cấp & README preview
+│       ├── repo-code-viewer.jsx          # Trình đọc mã nguồn tô màu cú pháp & Markdown Preview
+│       ├── repo-file-editor-modal.jsx    # Tạo/Sửa/Upload file & Web Commit message
+│       ├── repo-commit-history.jsx       # Lịch sử Commit kèm Hash SHA ngắn
+│       ├── repo-commit-diff-viewer.jsx   # Trình xem Diff (+/- từng dòng)
+│       ├── repo-post-badge.jsx           # Thẻ Repo gắn trong bài đăng Feed & Detail
+│       ├── ProfilePage.jsx, profile-repos-tab.jsx # Trang cá nhân 4 tab (Posts/Repos/Comments/Saved)
+│       ├── CommentComposer.jsx, action-modal.jsx, UserAvatar.jsx # Bình luận, thao tác Admin/Mod, Avatar
+│       └── __tests__/                    # Unit tests Parser, Combobox, CSS & Repo UI
 │
-├── docs/                           # Tài liệu kỹ thuật, báo cáo bộ môn & đồ án
-│   ├── academic-project-report.md  # Báo cáo học thuật chi tiết cho bộ môn
-│   ├── database-documentation.md   # Tài liệu chi tiết CSDL, ERD, Data Dictionary
-│   ├── security-and-business-audit.md # Báo cáo kiểm toán bảo mật & logic nghiệp vụ
-│   ├── testing-and-dom-scan-report.md # Báo cáo kiểm thử & quét DOM Playwright
-│   ├── project-roadmap.md          # Lộ trình phát triển & các tính năng cần thêm
-│   ├── system-architecture.md      # Tài liệu kiến trúc hệ thống C4
-│   ├── project-overview-pdr.md     # Báo cáo định nghĩa sản phẩm PDR
-│   ├── codebase-summary.md         # Bản tóm tắt mã nguồn toàn dự án
-│   ├── code-standards.md           # Quy chuẩn viết mã và quy ước phát triển
-│   ├── design-guidelines.md        # Hướng dẫn thiết kế giao diện UI/UX
-│   └── deployment-guide.md         # Hướng dẫn triển khai Blueprint lên Cloud Render
-│
-├── docker-compose.yml              # Cấu hình container PostgreSQL chạy tại Local
-├── render.yaml                     # Render Infrastructure as Code Blueprint
-├── .gitignore                      # Cấu hình loại trừ file rác trong Git
-└── README.md                       # Hướng dẫn khởi chạy nhanh dự án
+└── docs/                                 # Bộ tài liệu Markdown, LaTeX PDF & Slide PPTX
 ```

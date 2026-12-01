@@ -1,34 +1,38 @@
 # TỔNG QUAN DỰ ÁN & PRODUCT DEFINITION REPORT (PDR - DEVSHARE)
 
 > **Tên dự án:** DevShare  
-> **Khẩu hiệu:** Your community hub for developers.  
-> **Mục tiêu:** Nền tảng chia sẻ kiến thức, gỡ lỗi và thảo luận kỹ thuật hướng cộng đồng dành riêng cho cộng đồng lập trình viên.
+> **Phiên bản:** 3.0.0  
+> **Khẩu hiệu:** Your community hub for developers — Where Discussions Meet Source Code.  
+> **Định vị sản phẩm:** Nền tảng tích hợp giữa **Bảng tin Cộng đồng (Reddit)**, **Trình soạn thảo kỹ thuật đa Cell (Jupyter Notebook)** và **Quản lý Kho mã nguồn & Commit (GitHub)**.
 
 ---
 
 ## 1. TẦM NHÌN SẢN PHẨM & GIÁ TRỊ CỐT LÕI
 
-### 1.1. Tuyên ngôn định vị sản phẩm
-Dành cho các kỹ sư phần mềm, sinh viên công nghệ và các chuyên gia kỹ thuật, **DevShare** là một nền tảng thảo luận phân cấp theo chuyên đề cộng đồng, cung cấp trải nghiệm chia sẻ mã nguồn, tài liệu và phương tiện truyền thông trực quan, giúp tăng tốc quá trình học tập và giải quyết sự cố kỹ thuật tốt hơn so với các diễn đàn thông thường.
+**DevShare** giải quyết sự phân mảnh công cụ của lập trình viên khi phải chuyển đổi liên tục giữa diễn đàn thảo luận (Reddit/StackOverflow), công cụ viết blog kỹ thuật (Dev.to/Medium) và kho lưu trữ mã nguồn (GitHub):
 
-### 1.2. Các trụ cột giá trị (Core Pillars):
-1. **Developer First:** Tối ưu hóa việc viết code, hiển thị code block có màu sắc (Syntax Highlighting), định dạng Markdown trực quan.
-2. **Rich Media Embedding:** Tự động nhận diện và hiển thị trực tiếp các liên kết kỹ thuật từ YouTube, Twitter, TikTok, GitHub thành các widget tương tác mà không bắt người dùng rời khỏi trang.
-3. **Decentralized Communities:** Mô hình Subreddits (`d/:name`) cho phép mỗi công nghệ (React, Bun, TypeScript, DevOps) có một không gian riêng do chính các lập trình viên điều hành.
-4. **Lightning Fast:** Tốc độ phản hồi cực nhanh nhờ kiến trúc Bun + Elysia ở backend và Vite SPA ở frontend.
+1. **Thảo luận Cộng đồng Tốc độ cao:** Cộng đồng chuyên đề theo mô hình Subreddits (`d/:name`) thiết kế theo phong cách trực quan của Discord kèm cơ chế Join Gate bảo vệ chất lượng thảo luận.
+2. **Soạn thảo Kỹ thuật Chuẩn Notebook:** Kết hợp văn bản Markdown, 35+ ngôn ngữ lập trình có boilerplate mẫu và chèn ảnh xen kẽ trực tiếp thành từng block độc lập, xem trước song song thời gian thực.
+3. **Lưu trữ Mã nguồn & Commit Trực tiếp:** Tích hợp hệ thống Virtual Git lưu trữ repository, cây thư mục phân cấp, lịch sử commit, visual diff viewer và đính kèm mã nguồn trực tiếp lên bảng tin cộng đồng.
+4. **Đa phương tiện & Bảo mật:** Hỗ trợ upload đa định dạng lên tới 50MB, nhúng an toàn từ các nền tảng lập trình (GitHub, CodePen, StackBlitz, Figma, YouTube) và chống SSRF/XSS toàn diện.
 
 ---
 
-## 2. CHÂN DUNG NGƯỜI DÙNG (USER PERSONAS)
+## 2. DANH MỤC 6 PHÂN HỆ CHỨC NĂNG CHÍNH
 
-### Persona 1: Sinh viên / Lập trình viên mới vào nghề (Junior Dev - Nam, 21 tuổi)
-- **Nhu cầu:** Cần tìm kiếm giải pháp cho các bài toán lập trình thực tế, đăng câu hỏi kèm ảnh chụp lỗi và đoạn code ngắn để nhờ cộng đồng giải đáp.
-- **Tính năng sử dụng nhiều:** Đăng bài viết kèm code, nhận thông báo khi có người trả lời, lưu bài viết (Bookmark) để đọc lại.
+| Phân hệ | Chức năng cốt lõi | Thành phần tiêu biểu |
+| :--- | :--- | :--- |
+| **1. Feed & Tương tác** | Sắp xếp Hot/New/Top, Search real-time, Upvote/Downvote Optimistic UI, Bookmark, Bình luận lồng nhau | `App.jsx`, `CommentComposer.jsx`, `posts.ts`, `comments.ts` |
+| **2. Cộng đồng Discord** | Trang Explore tìm kiếm & lọc theo nhóm công nghệ, Banner Gradient, Join Gate trước khi đăng bài, Cài đặt Moderator | `ExploreCommunities.jsx`, `sub-settings-modal.jsx`, `subreddits.ts` |
+| **3. Notebook Block Editor** | Tách block Text/Code/Image, Toolbar nội tại mỗi Cell, Combobox search 35+ ngôn ngữ + Example mẫu, Split Live Preview | `notebook-editor.jsx`, `language-combobox.jsx`, `text-cell-toolbar.jsx` |
+| **4. Repositories & Commits** | Tạo Repo Public/Private, Duyệt cây thư mục & Breadcrumb, Đọc code tô màu cú pháp, Web Commit (Create/Upload/Edit/Delete), Diff Viewer `+`/`-`, Star & Share to Feed | `repo-container-view.jsx`, `repo-commit-diff-viewer.jsx`, `repositories.ts` |
+| **5. Media & Embeds** | Upload ảnh/video/PDF (50MB), Lưới ảnh + Lightbox phóng to, Tự động trích xuất OpenGraph & oEmbed an toàn | `MediaRenderer.jsx`, `Lightbox.jsx`, `link-preview-helper.ts` |
+| **6. Tài khoản & Kiểm duyệt** | Đăng ký/Đăng nhập JWT, Hồ sơ 4 tab (Posts/Repos/Comments/Saved), Thông báo sự kiện, Report & Community Note | `ProfilePage.jsx`, `profile-repos-tab.jsx`, `reports.ts`, `notifications.ts` |
 
-### Persona 2: Kỹ sư phần mềm cao cấp (Senior Engineer - Hoàng, 30 tuổi)
-- **Nhu cầu:** Chia sẻ các bài phân tích sâu (Deep-dive), đánh giá so sánh công nghệ (ví dụ: Bun vs Node.js), tạo và dẫn dắt cộng đồng công nghệ chuyên sâu.
-- **Tính năng sử dụng nhiều:** Tạo Subreddit, làm Điều hành viên (Moderator), viết bài Markdown dài kèm liên kết OpenGraph, trả lời bình luận phân cấp.
+---
 
-### Persona 3: Quản trị viên hệ thống (Platform Admin)
-- **Nhu cầu:** Giám sát chất lượng nội dung toàn hệ thống, xử lý bài viết vi phạm, ghim thông báo cộng đồng (Community Note).
-- **Tính năng sử dụng:** Bảng điều khiển quyền Admin, xóa bài viết vi phạm, gắn cờ cảnh báo.
+## 3. CHÂN DUNG NGƯỜI DÙNG MỤC TIÊU (USER PERSONAS)
+
+- **Sinh viên / Junior Developer:** Học tập qua bài viết hướng dẫn có code block 35+ ngôn ngữ, chia sẻ mini-project trên DevShare Repo để cộng đồng review trực tiếp từng dòng commit/diff.
+- **Senior / Tech Lead:** Xây dựng cộng đồng công nghệ (`d/typescript`, `d/rust`), viết bài phân tích chuyên sâu dạng Notebook nhiều cell, đính kèm repository thực tế vào bài viết để thảo luận.
+- **Moderator & Admin:** Quản lý cộng đồng, bổ nhiệm điều hành viên, xử lý báo cáo vi phạm (`Report`) và gắn ghi chú xác thực (`Community Note`).
