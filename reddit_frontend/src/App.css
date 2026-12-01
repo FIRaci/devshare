@@ -480,12 +480,40 @@ input,textarea,select{font-family:inherit;}
 .modal-scroll-area::-webkit-scrollbar-thumb:hover {
   background: var(--text-2);
 }
-.modal-body select,.modal-body input,.modal-body textarea{width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;transition:border-color .2s;}
-.modal-body select:focus,.modal-body input:focus,.modal-body textarea:focus{outline:none;border-color:var(--primary);}
-.modal-body textarea{resize:vertical;}
-.prefix-input{display:flex;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;}
-.prefix-input span{padding:0 10px;font-weight:800;color:var(--text-2);font-size:13px;}
-.prefix-input input{border:none;border-radius:0;flex:1;background:var(--surface-2);}
+.modal-body select,
+.modal-body input:not([type="checkbox"]):not([type="radio"]),
+.modal-body textarea {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color .2s;
+}
+.modal-body select:focus,
+.modal-body input:not([type="checkbox"]):not([type="radio"]):focus,
+.modal-body textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.modal-body input[type="checkbox"],
+.modal-body input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.modal-body textarea { resize: vertical; }
+.prefix-input { display: flex; align-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.prefix-input span { padding: 0 10px; font-weight: 800; color: var(--text-2); font-size: 13px; flex-shrink: 0; }
+.modal-body .prefix-input input { border: none; border-radius: 0; flex: 1; width: auto; min-width: 0; background: var(--surface-2); }
 .input-hint{font-size:10px;color:var(--text-2);margin-top:-6px;}
 .modal-footer{display:flex;justify-content:space-between;align-items:center;padding:12px 22px;border-top:1px solid var(--border);background:var(--surface);flex-shrink:0;}
 .modal-footer-left{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-2);}
@@ -3091,4 +3119,151 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
 @keyframes spinAnim {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+
+/* ── Community Settings Modal Layout ───────────────────────────────────────── */
+.modal-settings {
+  max-width: 720px;
+  width: 92vw;
+  max-height: 82vh;
+}
+
+.settings-modal-body {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 auto;
+  min-height: 340px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.settings-tabs {
+  width: 168px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+
+.settings-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.settings-tab.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.settings-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-pane-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-pane-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px;
+  overflow-y: auto;
+}
+
+.settings-pane-scroll textarea,
+.settings-add-mod-row input {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color 0.2s;
+}
+
+.settings-pane-scroll textarea:focus,
+.settings-add-mod-row input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.settings-field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.settings-pane-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.settings-member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-add-mod-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-add-mod-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .settings-modal-body {
+    flex-direction: column;
+  }
+  .settings-tabs {
+    width: 100%;
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 8px;
+    overflow-x: auto;
+  }
+  .settings-tab {
+    width: auto;
+    white-space: nowrap;
+  }
 }

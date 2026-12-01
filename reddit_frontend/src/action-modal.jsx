@@ -180,23 +180,25 @@ const ActionModal = React.memo(function ActionModal({
             />
           )}
 
-          {type !== 'EDIT_COMMENT' && (
-            <div className="modal-footer" style={{ marginTop: 16 }}>
-              <button type="button" className="btn-outline" onClick={onClose}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-post"
-                style={{ background: isDeleteAction ? 'var(--red)' : 'var(--primary)' }}
-                disabled={submitting}
-                onClick={handleExecute}
-              >
-                {isDeleteAction ? 'Delete' : 'Submit'}
-              </button>
-            </div>
-          )}
+          {type !== 'EDIT_COMMENT' && null}
         </div>
+
+        {type !== 'EDIT_COMMENT' && (
+          <div className="modal-footer">
+            <button type="button" className="btn-outline" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-post"
+              style={{ background: isDeleteAction ? 'var(--red)' : 'var(--primary)' }}
+              disabled={submitting}
+              onClick={handleExecute}
+            >
+              {isDeleteAction ? 'Delete' : 'Submit'}
+            </button>
+          </div>
+        )}
       </motion.div>
     </motion.div>
   )

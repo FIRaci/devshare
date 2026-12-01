@@ -134,7 +134,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       onClick={onClose}
     >
       <motion.div
-        className="modal modal-wide"
+        className="modal modal-settings"
         initial={{ scale: 0.96, opacity: 0, y: 6 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.96, opacity: 0, y: 6 }}
@@ -151,9 +151,9 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', gap: 0, padding: 0, maxHeight: '60vh' }}>
+        <div className="settings-modal-body">
           {/* Settings Left Tabs */}
-          <div className="settings-tabs" style={{ width: 140, borderRight: '1px solid var(--border)', padding: '12px 0', flexShrink: 0 }}>
+          <div className="settings-tabs">
             {[
               { id: 'info', label: 'Info', icon: <Edit3 size={14} /> },
               { id: 'members', label: 'Members', icon: <Users size={14} /> },
@@ -164,19 +164,6 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={`settings-tab ${tab === t.id ? 'active' : ''}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  width: '100%',
-                  padding: '10px 16px',
-                  border: 'none',
-                  background: tab === t.id ? 'var(--surface-hover)' : 'transparent',
-                  color: 'var(--text)',
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  textAlign: 'left'
-                }}
               >
                 {t.icon}
                 {t.label}
@@ -185,21 +172,20 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
           </div>
 
           {/* Settings Right Tab Pane */}
-          <div style={{ flex: 1, padding: 16, overflowY: 'auto' }}>
+          <div className="settings-pane">
             {tab === 'info' && (
-              <div>
-                <label style={{ fontSize: 12, color: 'var(--text-2)', display: 'block', marginBottom: 6 }}>
-                  Description
-                </label>
-                <textarea
-                  value={desc}
-                  onChange={(e) => setDesc(e.target.value)}
-                  rows={4}
-                  maxLength={500}
-                  style={{ width: '100%' }}
-                  placeholder="Describe your community rules, mission, and topics..."
-                />
-                <div className="modal-footer" style={{ marginTop: 12 }}>
+              <div className="settings-pane-inner">
+                <div className="settings-pane-scroll">
+                  <label className="settings-field-label">Description</label>
+                  <textarea
+                    value={desc}
+                    onChange={(e) => setDesc(e.target.value)}
+                    rows={4}
+                    maxLength={500}
+                    placeholder="Describe your community rules, mission, and topics..."
+                  />
+                </div>
+                <div className="modal-footer">
                   <button type="button" className="btn-outline" onClick={onClose}>
                     Cancel
                   </button>
@@ -211,26 +197,17 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
             )}
 
             {tab === 'members' && (
-              <div>
-                <h4 style={{ margin: '0 0 12px', fontSize: 14 }}>Members ({members.length})</h4>
+              <div className="settings-pane-scroll">
+                <h4 className="settings-pane-title">Members ({members.length})</h4>
                 {members.length === 0 ? (
                   <p style={{ color: 'var(--text-2)', fontSize: 13 }}>No members yet.</p>
                 ) : (
                   members.map((m) => (
-                    <div
-                      key={m.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 0',
-                        borderBottom: '1px solid var(--border)'
-                      }}
-                    >
+                    <div key={m.id} className="settings-member-row">
                       <UserAvatar user={m} size={28} />
-                      <div style={{ flex: 1 }}>
-                        <span style={{ fontSize: 13 }}>u/{m.username}</span>
-                        <span style={{ fontSize: 11, color: 'var(--text-2)', marginLeft: 4 }}>({m.role})</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>u/{m.username}</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-2)', marginLeft: 6 }}>({m.role})</span>
                       </div>
                       <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{m.karma} karma</span>
                     </div>
@@ -240,28 +217,19 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
             )}
 
             {tab === 'moderators' && (
-              <div>
-                <h4 style={{ margin: '0 0 12px', fontSize: 14 }}>Moderators</h4>
+              <div className="settings-pane-scroll">
+                <h4 className="settings-pane-title">Moderators</h4>
                 {members
                   .filter((m) => m.role === 'OWNER' || m.role === 'MODERATOR')
                   .map((m) => (
-                    <div
-                      key={m.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 0',
-                        borderBottom: '1px solid var(--border)'
-                      }}
-                    >
+                    <div key={m.id} className="settings-member-row">
                       <UserAvatar user={m} size={28} />
-                      <div style={{ flex: 1 }}>
-                        <span style={{ fontSize: 13 }}>u/{m.username}</span>
-                        <span style={{ fontSize: 11, color: 'var(--text-2)', marginLeft: 4 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>u/{m.username}</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-2)', marginLeft: 6 }}>
                           {m.role === 'OWNER' ? (
                             <>
-                              <Crown size={11} style={{ color: '#f59e0b', display: 'inline', marginRight: 2 }} />
+                              <Crown size={11} style={{ color: '#f59e0b', display: 'inline', marginRight: 3 }} />
                               Owner
                             </>
                           ) : (
@@ -273,7 +241,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                         <button
                           type="button"
                           className="btn-outline"
-                          style={{ padding: '3px 8px', fontSize: 11, color: 'var(--red)' }}
+                          style={{ padding: '4px 10px', fontSize: 11, color: 'var(--red)' }}
                           onClick={() => handleRemoveModerator(m.id)}
                         >
                           Remove
@@ -283,15 +251,14 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                   ))}
 
                 {isOwnerOrAdmin && (
-                  <div style={{ marginTop: 16 }}>
+                  <div style={{ marginTop: 18 }}>
                     <p style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 8 }}>
                       Add a moderator by user ID:
                     </p>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div className="settings-add-mod-row">
                       <input
                         ref={modAddRef}
                         placeholder="User ID..."
-                        style={{ flex: 1 }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault()
@@ -302,7 +269,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                       <button
                         type="button"
                         className="btn-post"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
+                        style={{ padding: '8px 14px', fontSize: 12.5, flexShrink: 0 }}
                         onClick={handleAddModerator}
                       >
                         Add

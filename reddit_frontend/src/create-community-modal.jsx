@@ -80,28 +80,30 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
             <X size={18} />
           </button>
         </div>
-        <form onSubmit={submitSub} className="modal-body">
-          <div className="prefix-input">
-            <span>d/</span>
-            <input
-              type="text"
-              placeholder="community_name"
-              value={name}
-              onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))}
-              required
-              minLength={3}
-              maxLength={21}
-              autoFocus
+        <form onSubmit={submitSub} className="modal-post-form">
+          <div className="modal-body">
+            <div className="prefix-input">
+              <span>d/</span>
+              <input
+                type="text"
+                placeholder="community_name"
+                value={name}
+                onChange={(e) => setName(e.target.value.replace(/\s/g, '_'))}
+                required
+                minLength={3}
+                maxLength={21}
+                autoFocus
+              />
+            </div>
+            <small className="input-hint">{name.length}/21</small>
+            <textarea
+              placeholder="Description (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              maxLength={300}
             />
           </div>
-          <small className="input-hint">{name.length}/21</small>
-          <textarea
-            placeholder="Description (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            maxLength={300}
-          />
           <div className="modal-footer">
             <button type="button" className="btn-outline" onClick={onClose}>
               Cancel

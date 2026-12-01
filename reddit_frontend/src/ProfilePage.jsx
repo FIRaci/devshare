@@ -402,13 +402,13 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="modal-footer">
-                  <button className="btn-outline" onClick={() => setShowEdit(false)}>Cancel</button>
-                  <button className="btn-post" onClick={saveProfile} disabled={saving}>
-                    {saving ? 'Saving…' : <><Check size={14}/> Save Changes</>}
-                  </button>
-                </div>
+              <div className="modal-footer">
+                <button className="btn-outline" onClick={() => setShowEdit(false)}>Cancel</button>
+                <button className="btn-post" onClick={saveProfile} disabled={saving}>
+                  {saving ? 'Saving…' : <><Check size={14}/> Save Changes</>}
+                </button>
               </div>
             </motion.div>
           </div>

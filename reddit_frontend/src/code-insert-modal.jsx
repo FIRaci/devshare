@@ -142,13 +142,13 @@ const CodeInsertModal = React.memo(function CodeInsertModal({ isOpen, onClose, o
               💡 <strong>Jupyter Tip:</strong> Format code with <code># In [1]:</code> and output with <code># Out [1]:</code> to render interactive computational cells.
             </div>
           )}
+        </div>
 
-          <div className="modal-footer" style={{ marginTop: 8 }}>
-            <button type="button" className="btn-outline" onClick={onClose}>Cancel</button>
-            <button type="button" className="btn-post" onClick={handleInsert}>
-              <Code2 size={15} /> Insert Code Block
-            </button>
-          </div>
+        <div className="modal-footer">
+          <button type="button" className="btn-outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-post" onClick={handleInsert}>
+            <Code2 size={15} /> Insert Code Block
+          </button>
         </div>
       </motion.div>
     </motion.div>
