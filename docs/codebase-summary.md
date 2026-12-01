@@ -9,7 +9,7 @@
 ```text
 d:\Test3\
 ├── reddit_backend/                       # Backend API (Bun + ElysiaJS + Prisma 7)
-│   ├── prisma/schema.prisma              # 14 Models (Social + Virtual Git) & 3 Enums
+│   ├── prisma/schema.prisma              # 9 Models & 3 Enums
 │   ├── public/uploads/                   # Lưu trữ tệp tải lên cục bộ (tối đa 50MB)
 │   └── src/
 │       ├── index.ts                      # Entrypoint Elysia, CORS, JWT, RateLimit, Dual-mount /api
@@ -18,33 +18,27 @@ d:\Test3\
 │       ├── rate-limiter.ts               # Giới hạn request chống spam
 │       ├── url-validator.ts              # Chặn SSRF cho link preview
 │       ├── seed.ts                       # Khởi tạo dữ liệu cộng đồng & bài viết mẫu
-│       ├── __tests__/repo-utils.test.ts  # Unit test diff, tree builder, path sanitization
-│       ├── utils/link-preview-helper.ts  # Bóc tách OpenGraph & oEmbed đa nền tảng
+│       ├── utils/link-preview-helper.ts  # Bóc tách OpenGraph & oEmbed đa nền tảng (kể cả GitHub)
 │       └── routes/
-│           ├── auth.ts                   # Đăng ký, Đăng nhập, Profile & thống kê Repos
-│           ├── posts.ts                  # Feed, Vote, Save, Join Gate, Repository linking
+│           ├── auth.ts                   # Đăng ký, Đăng nhập & Profile
+│           ├── posts.ts                  # Feed, Vote, Save, Join Gate, Link Preview
 │           ├── comments.ts               # Comment đa cấp, Vote, Notification trigger
 │           ├── subreddits.ts             # Communities, Join/Leave, Moderators, Settings
-│           ├── repositories.ts           # Virtual Git REST API (/repos, /tree, /file, /commit, /star)
-│           ├── repo-mutations.ts         # Logic transaction khởi tạo repo & tạo commit
-│           ├── repo-query-helper.ts      # Kiểm tra quyền Private Repo & sanitize đường dẫn
-│           ├── repo-diff-calculator.ts   # Thuật toán tính Additions/Deletions & Diff lines
-│           ├── repo-tree-builder.ts      # Gom nhóm cây thư mục đệ quy theo đường dẫn
 │           ├── notifications.ts          # Quản lý & đọc thông báo người dùng
 │           ├── reports.ts                # Báo cáo nội dung vi phạm
 │           └── upload.ts                 # Tải lên tệp đa phương tiện kèm CSP headers
 │
 ├── reddit_frontend/                      # Frontend SPA (React 19 + Vite 8 + Framer Motion)
 │   └── src/
-│       ├── App.jsx, App.css              # Điều hướng trung tâm (Feed, Explore, Repos, Profile) & CSS Tokens
+│       ├── App.jsx, App.css              # Điều hướng trung tâm (Feed, Explore, Profile) & CSS Tokens
 │       ├── AuthContext.jsx, AuthPage.jsx # Quản lý phiên JWT & Form Đăng nhập/Đăng ký
 │       ├── api.js                        # Fetch wrapper + auto-logout khi 401
 │       ├── ExploreCommunities.jsx        # Trang khám phá cộng đồng phong cách Discord
 │       ├── sub-settings-modal.jsx        # Quản trị mô tả & Moderator cộng đồng
 │       ├── create-community-modal.jsx    # Tạo mới cộng đồng
 │       ├── CreatePostModal.jsx           # Modal 1060px soạn thảo bài viết (Editor / Split / Preview)
-│       ├── use-create-post-form.js       # State hook & submit bài viết kèm repositoryId
-│       ├── post-meta-selectors.jsx       # Chọn Cộng đồng & Đính kèm Repository
+│       ├── use-create-post-form.js       # State hook & submit bài viết
+│       ├── post-meta-selectors.jsx       # Bộ chọn Cộng đồng đăng bài
 │       ├── post-modal-header.jsx         # Tab Editor / Split View / Full Preview
 │       ├── post-modal-footer.jsx         # Thống kê từ, thời gian đọc, nút Publish
 │       ├── post-modal-community-prompt.jsx # Nhắc tham gia cộng đồng trước khi đăng bài
@@ -67,20 +61,9 @@ d:\Test3\
 │       ├── code-insert-modal.jsx         # Modal chèn snippet nhanh
 │       ├── MarkdownRenderer.jsx          # Trình kết xuất Markdown chống XSS
 │       ├── MediaRenderer.jsx, Lightbox.jsx # Lưới ảnh/video/oEmbed & Lightbox phóng to
-│       ├── repo-list-view.jsx            # Danh sách & tìm kiếm Repositories
-│       ├── create-repo-modal.jsx         # Modal tạo kho mã nguồn Public/Private
-│       ├── repo-container-view.jsx       # Trang chi tiết Repo (Tab Code & Commits)
-│       ├── use-repo-container.js         # State & API calls cho Repository Browser
-│       ├── repo-header.jsx               # Breadcrumb u/owner/repo, Star, Share, Upload, Create file
-│       ├── repo-file-tree.jsx            # Cây thư mục phân cấp & README preview
-│       ├── repo-code-viewer.jsx          # Trình đọc mã nguồn tô màu cú pháp & Markdown Preview
-│       ├── repo-file-editor-modal.jsx    # Tạo/Sửa/Upload file & Web Commit message
-│       ├── repo-commit-history.jsx       # Lịch sử Commit kèm Hash SHA ngắn
-│       ├── repo-commit-diff-viewer.jsx   # Trình xem Diff (+/- từng dòng)
-│       ├── repo-post-badge.jsx           # Thẻ Repo gắn trong bài đăng Feed & Detail
-│       ├── ProfilePage.jsx, profile-repos-tab.jsx # Trang cá nhân 4 tab (Posts/Repos/Comments/Saved)
+│       ├── ProfilePage.jsx               # Trang cá nhân 3 tab (Posts/Comments/Saved)
 │       ├── CommentComposer.jsx, action-modal.jsx, UserAvatar.jsx # Bình luận, thao tác Admin/Mod, Avatar
-│       └── __tests__/                    # Unit tests Parser, Combobox, CSS & Repo UI
+│       └── __tests__/                    # Unit tests Parser, Combobox & CSS UI
 │
 └── docs/                                 # Bộ tài liệu Markdown, LaTeX PDF & Slide PPTX
 ```

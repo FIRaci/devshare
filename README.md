@@ -1,6 +1,6 @@
 # 🌐 DevShare
 
-> A modern, full-featured platform for developers combining **Reddit-style Communities & Feed**, **Jupyter-style Notebook Article Editor (35+ languages)**, and **GitHub-style Repositories & Commits**.
+> A modern, full-featured platform for developers combining **Reddit-style Communities & Feed**, **Discord-style Community Discovery**, **Jupyter-style Notebook Article Editor (35+ languages)**, and **Rich Media & GitHub Link Previews**.
 
 <div align="center">
   <img src="https://img.shields.io/badge/react-%2320232a.svg?style=for-the-badge&logo=react&logoColor=%2361DAFB" alt="React 19" />
@@ -17,9 +17,8 @@
 
 - **Reddit-Style Technical Feed & Threaded Discussions:** Sort by Hot/New/Top, real-time search, Optimistic Upvote/Downvote, multi-level nested comments, bookmarks, and event notifications.
 - **Discord-Style Communities (`ExploreCommunities`):** Curated theme gradients, category filtering, community moderator management, and mandatory **Join Gate** before publishing.
-- **Jupyter-Style Notebook Article Editor:** Multi-cell composer (`Text`, `Code`, `Image`), per-cell formatting toolbar (`B`, `I`, `H2`, `<>`, `Quote`, `List`, `---`), searchable **35+ language combobox** with curated boilerplate examples, and live **Editor / Split View / Full Preview** modes.
-- **GitHub-Style Virtual Git Repositories & Commits:** Create Public/Private repositories, browse nested folder trees & `README.md`, read files with syntax highlighting & Markdown preview, perform **Web Commits** (create, edit, upload, delete), inspect commit history & line-by-line `+`/`-` **Diff Viewer**, Star repos, and attach repositories directly to community posts (`Share to Feed`).
-- **Rich Media & Safe Embeds:** Upload images/videos/PDFs up to 50MB, Lightbox gallery, and SSRF-safe OpenGraph/oEmbed previews for GitHub, YouTube, CodePen, StackBlitz, Figma, X/Twitter, TikTok, and Facebook.
+- **Jupyter-Style Notebook Article Editor:** Multi-cell composer (`Text`, `Code`, `Image`), per-cell formatting toolbar (`B`, `I`, `H2`, `<>`, `Quote`, `List`, `---`), searchable **35+ language combobox** with curated boilerplate examples, `.ipynb` JSON rendering, and live **Editor / Split View / Full Preview** modes.
+- **Rich Media & Safe Embeds:** Upload images/videos/PDFs up to 50MB, Lightbox gallery, and SSRF-safe OpenGraph/oEmbed previews for external GitHub repositories, YouTube, CodePen, StackBlitz, Figma, X/Twitter, TikTok, and Facebook.
 - **Light & Dark Design System:** Semantic CSS custom variables (`--primary: #5C7CFA`, `Plus Jakarta Sans`, `Fira Code`) with seamless theme switching.
 
 ## 🛠 Tech Stack

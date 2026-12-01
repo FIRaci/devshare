@@ -43,9 +43,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         },
         bookmarks: {
           select: { userId: true }
-        },
-        repository: {
-          select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } }
         }
       },
       orderBy: { createdAt: order }
@@ -85,8 +82,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
             subreddit: { include: { creator: { select: { id: true, username: true } } } },
             _count: { select: { comments: true, votes: true } },
             votes: { select: { type: true, userId: true } },
-            bookmarks: { select: { userId: true } },
-            repository: { select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } } }
+            bookmarks: { select: { userId: true } }
           }
         }
       },
@@ -113,9 +109,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           select: { type: true, userId: true }
         },
         bookmarks: { select: { userId: true } },
-        repository: {
-          select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } }
-        },
         _count: { select: { comments: true, votes: true } },
         comments: {
           where: { parentId: null },
@@ -186,7 +179,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           content: body.content,
           authorId: userId,
           subredditId: body.subredditId,
-          repositoryId: body.repositoryId || undefined,
           mediaUrl: body.mediaUrl,
           mediaType: body.mediaType,
           linkPreview: linkPreview ? linkPreview : undefined,
@@ -198,8 +190,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           subreddit: { include: { creator: { select: { id: true, username: true } } } },
           _count: { select: { comments: true, votes: true } },
           votes: { select: { type: true, userId: true } },
-          bookmarks: { select: { userId: true } },
-          repository: { select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } } }
+          bookmarks: { select: { userId: true } }
         }
       });
 
@@ -235,7 +226,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       mediaType: t.Optional(t.String()),
       linkUrl: t.Optional(t.String()),
       attachments: t.Optional(t.Array(t.Any())),
-      repositoryId: t.Optional(t.Nullable(t.String())),
     })
   })
 
@@ -362,7 +352,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           title: body.title !== undefined ? body.title : undefined,
           content: body.content !== undefined ? body.content : undefined,
           subredditId: body.subredditId !== undefined ? body.subredditId : undefined,
-          repositoryId: body.repositoryId !== undefined ? (body.repositoryId || null) : undefined,
           attachments: body.attachments !== undefined ? attachments : undefined,
           mediaUrl: body.attachments !== undefined ? null : undefined,
           mediaType: body.attachments !== undefined ? null : undefined,
@@ -372,8 +361,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           subreddit: { include: { creator: { select: { id: true, username: true } } } },
           _count: { select: { comments: true, votes: true } },
           votes: { select: { type: true, userId: true } },
-          bookmarks: { select: { userId: true } },
-          repository: { select: { id: true, name: true, description: true, stars: true, owner: { select: { username: true } } } }
+          bookmarks: { select: { userId: true } }
         }
       });
       invalidateCache('posts:');
@@ -388,7 +376,6 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       content: t.Optional(t.String()),
       attachments: t.Optional(t.Array(t.Any())),
       subredditId: t.Optional(t.String()),
-      repositoryId: t.Optional(t.Nullable(t.String())),
     })
   })
 

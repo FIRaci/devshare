@@ -37,12 +37,7 @@ DevShare hỗ trợ đồng bộ 2 chủ đề màu sắc (**Light Theme** và *
    - **Text Cell (`.notebook-cell-text`):** Viền trái `4px solid #10B981` (Emerald Green) — nhận diện vùng văn bản Markdown thông thường.
    - **Code Cell (`.notebook-cell-code`):** Viền trái `4px solid var(--primary)` (`#5C7CFA`) — đi kèm hộp biên cố định ```` ```lang ```` chống sửa nhầm cú pháp.
    - **Image Cell (`.notebook-cell-image`):** Viền trái `4px solid #8B5CF6` (Violet) — khối chèn ảnh trực quan giữa bài viết.
-2. **GitHub Repository & Diff Viewer:**
-   - Huy hiệu `Public`: nền `rgba(16,185,129,0.08)`, chữ `#10B981`.
-   - Huy hiệu `Private`: nền `rgba(245,158,11,0.08)`, chữ `#F59E0B`.
-   - Dòng **Addition (`+`)** trong Diff Viewer: nền `rgba(16,185,129,0.12)`, dấu `+` `#10B981`.
-   - Dòng **Deletion (`-`)** trong Diff Viewer: nền `rgba(239,68,68,0.12)`, dấu `-` `#EF4444`.
-3. **Discord-style Community Banners (`ExploreCommunities.jsx`):**
+2. **Discord-style Community Banners (`ExploreCommunities.jsx`):**
    - Áp dụng 7 bộ preset Gradient tự động theo chủ đề cộng đồng: Web (`#06b6d4 → #3b82f6`), TypeScript/JS (`#3b82f6 → #1d4ed8`), Python/AI (`#f59e0b → #3b82f6`), General (`#8b5cf6 → #ec4899`), DevOps (`#10b981 → #06b6d4`), Systems (`#f97316 → #ef4444`), Database (`#6366f1 → #4f46e5`).
 
 ---
@@ -51,10 +46,10 @@ DevShare hỗ trợ đồng bộ 2 chủ đề màu sắc (**Light Theme** và *
 
 1. **Typography:**
    - Giao diện: `'Plus Jakarta Sans', system-ui, sans-serif` (Google Fonts), trọng số từ `400` đến `800`.
-   - Mã nguồn & Diff: `'Fira Code', 'Consolas', monospace`, cỡ chữ `12px–13px`, `line-height: 1.6`.
+   - Mã nguồn: `'Fira Code', 'Consolas', monospace`, cỡ chữ `12px–13px`, `line-height: 1.6`.
 2. **Cấu trúc Lưới 2 Cột Tập trung (Focused 2-Column Layout):**
    - Thanh Navbar cố định trên cùng (`height: 56px`, `sticky`, `z-index: 200`).
-   - **Sidebar Trái (`220px`):** Điều hướng `Home`, `Explore`, `Repositories`, và danh sách Communities (hỗ trợ thu gọn `leftCollapsed`).
-   - **Vùng Nội dung Chính (`1fr`):** Mở rộng thoáng cho Feed bài viết, Explore Grid, Repository Tree/Diff, và Hồ sơ cá nhân.
+   - **Sidebar Trái (`220px`):** Điều hướng `Home`, `Explore`, và danh sách Communities (hỗ trợ thu gọn `leftCollapsed`).
+   - **Vùng Nội dung Chính (`1fr`):** Mở rộng thoáng cho Feed bài viết, Explore Grid, và Hồ sơ cá nhân.
    - **Modal Soạn thảo Bài viết (`.modal-wide`):** Chiều rộng `1060px` (`94vw`), chiều cao `92vh` hỗ trợ chế độ **Split View** 2 cột (`Editor` + `Live Preview`), khóa cuộn nền và giữ thanh cuộn riêng bên trong `.modal-body`.
 3. **Trải nghiệm Mobile (`< 768px`):** Tự động thu gọn Sidebar thành Drawer trượt có lớp phủ `modal-backdrop`, sắp xếp lại thanh công cụ và lưới 1 cột cho Split View (`< 860px`).

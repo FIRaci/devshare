@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, GitBranch } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -14,10 +14,6 @@ import ActionModal from './action-modal'
 import ExploreCommunities from './ExploreCommunities'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
-import RepoListView from './repo-list-view'
-import RepoContainerView from './repo-container-view'
-import CreateRepoModal from './create-repo-modal'
-import RepoPostBadge from './repo-post-badge'
 import { getToken } from './api'
 import './App.css'
 
@@ -109,7 +105,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
 })
 
 // ── PostCard ─────────────────────────────────────────────────────────────────
-const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick, onOpenRepo }) {
+const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick }) {
   const { user } = useAuth()
   const [post, setPost] = useState(init)
   useEffect(() => { setPost(init) }, [init])
@@ -152,9 +148,6 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
         <h3 className="post-title">{post.title}</h3>
         {post.content&&<p className="post-excerpt">{post.content}</p>}
         <MediaRenderer post={post} isFeed={true} />
-        {post.repository && (
-          <RepoPostBadge repo={post.repository} onOpenRepo={onOpenRepo} />
-        )}
         {post.communityNote && (
           <div className="community-note">
             <strong>Community Note:</strong> {post.communityNote}
@@ -178,7 +171,7 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 })
 
 // ── PostDetail ────────────────────────────────────────────────────────────────
-function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onOpenRepo }) {
+function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
@@ -215,9 +208,6 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
           {post.content && <div style={{marginBottom:16}}><MarkdownRenderer content={post.content} /></div>}
           
           <MediaRenderer post={post} />
-          {post.repository && (
-            <RepoPostBadge repo={post.repository} onOpenRepo={onOpenRepo} />
-          )}
           
           {post.communityNote && (
             <div className="community-note">
@@ -301,10 +291,6 @@ export default function App() {
   const [editPost, setEditPost] = useState(null)
   const [showCreateSub,setShowCreateSub]=useState(false)
   const [isExploreView, setIsExploreView] = useState(false)
-  const [isRepoView, setIsRepoView] = useState(false)
-  const [activeRepo, setActiveRepo] = useState(null)
-  const [showCreateRepo, setShowCreateRepo] = useState(false)
-  const [shareRepoId, setShareRepoId] = useState('')
   const [feedLoading, setFeedLoading] = useState(false)
   const [sortBy,setSortBy]=useState('new')
   const [sortDesc,setSortDesc]=useState(true)
@@ -404,8 +390,6 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
     })
   }, [navigateTo])
 
@@ -415,30 +399,6 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(true)
-      setIsRepoView(false)
-      setActiveRepo(null)
-    })
-  }, [navigateTo])
-
-  const navRepos = useCallback(() => {
-    navigateTo('/repos', () => {
-      setIsRepoView(true)
-      setActiveRepo(null)
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
-      setIsExploreView(false)
-    })
-  }, [navigateTo])
-
-  const navOpenRepo = useCallback((owner, name) => {
-    navigateTo(`/u/${owner}/${name}`, () => {
-      setIsRepoView(true)
-      setActiveRepo({ owner, name })
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
-      setIsExploreView(false)
     })
   }, [navigateTo])
 
@@ -448,8 +408,6 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
     })
   }, [navigateTo])
 
@@ -458,8 +416,6 @@ export default function App() {
       setSelectedPost(post)
       setProfileUser(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
     })
   }, [navigateTo])
 
@@ -469,8 +425,6 @@ export default function App() {
       setSelectedSub(null)
       setSelectedPost(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
     })
   }, [navigateTo])
 
@@ -481,32 +435,9 @@ export default function App() {
 
     if (path === '/explore' || hash === '#/explore') {
       setIsExploreView(true)
-      setIsRepoView(false)
-      setActiveRepo(null)
       setSelectedSub(null)
       setSelectedPost(null)
       setProfileUser(null)
-      return
-    }
-
-    if (path === '/repos' || hash === '#/repos') {
-      setIsRepoView(true)
-      setActiveRepo(null)
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
-      setIsExploreView(false)
-      return
-    }
-
-    const repoMatch = path.match(/^\/u\/([^/]+)\/([^/]+)/) || hash.match(/^#\/u\/([^/]+)\/([^/]+)/)
-    if (repoMatch) {
-      setIsRepoView(true)
-      setActiveRepo({ owner: repoMatch[1], name: repoMatch[2] })
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
-      setIsExploreView(false)
       return
     }
 
@@ -516,8 +447,6 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
       return
     }
 
@@ -530,8 +459,6 @@ export default function App() {
           setSelectedSub(null)
           setProfileUser(null)
           setIsExploreView(false)
-          setIsRepoView(false)
-          setActiveRepo(null)
         }
       }).catch(() => {})
       return
@@ -543,8 +470,6 @@ export default function App() {
       setSelectedSub(null)
       setSelectedPost(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
       return
     }
 
@@ -553,8 +478,6 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
-      setIsRepoView(false)
-      setActiveRepo(null)
     }
   }, [])
 
@@ -763,9 +686,8 @@ export default function App() {
           {!leftCollapsed && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
-              <button className={`side-link ${!selectedSub && !profileUser && !isExploreView && !isRepoView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
+              <button className={`side-link ${!selectedSub && !profileUser && !isExploreView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
               <button className={`side-link ${isExploreView ? 'active' : ''}`} onClick={navExplore}><Compass size={16}/> Explore</button>
-              <button className={`side-link ${isRepoView ? 'active' : ''}`} onClick={navRepos}><GitBranch size={16}/> Repositories</button>
               <div className="side-divider"/>
               <div className="side-label-row">
                 <p className="side-label">COMMUNITIES</p>
@@ -791,8 +713,6 @@ export default function App() {
                 onPostClick={p=>{navPost(p)}}
                 onUsernameChange={setProfileUser}
                 onProfileSaved={fetchAll}
-                onOpenRepo={navOpenRepo}
-                onCreateRepo={() => { if (!user) setShowAuth(true); else setShowCreateRepo(true) }}
               />
             ) : isExploreView ? (
               <ExploreCommunities
@@ -804,34 +724,8 @@ export default function App() {
                 onCreateSubClick={() => setShowCreateSub(true)}
                 user={user}
               />
-            ) : isRepoView ? (
-              activeRepo ? (
-                <RepoContainerView
-                  key={`repo-${activeRepo.owner}-${activeRepo.name}`}
-                  owner={activeRepo.owner}
-                  repoName={activeRepo.name}
-                  currentUser={user}
-                  onBackToRepos={navRepos}
-                  onAuthRequired={() => setShowAuth(true)}
-                  onShareRepo={(repo) => {
-                    if (!user) { setShowAuth(true); return }
-                    setShareRepoId(repo.id)
-                    handleOpenCreatePost()
-                  }}
-                />
-              ) : (
-                <RepoListView
-                  key="repos-list"
-                  onSelectRepo={navOpenRepo}
-                  onCreateRepo={() => {
-                    if (!user) { setShowAuth(true); return; }
-                    setShowCreateRepo(true);
-                  }}
-                  currentUser={user}
-                />
-              )
             ) : selectedPost ? (
-              <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onOpenRepo={navOpenRepo}/>
+              <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile}/>
             ) : (
               <motion.div key="feed" initial={{opacity:0}} animate={{opacity:1}}>
                 <div className="feed-header">
@@ -861,7 +755,7 @@ export default function App() {
                     ?<div className="empty-feed"><LayoutGrid size={40}/><p>No posts found</p><button className="btn-post" onClick={handleOpenCreatePost}>Create first post</button></div>
                     :(
                       <>
-                        {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onOpenRepo={navOpenRepo}/> )}
+                        {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile}/> )}
                         {displayPosts.length > visibleCount && (
                           <div style={{display:'flex',justifyContent:'center',padding:'18px 0'}}>
                             <button className="btn-outline" onClick={()=>setVisibleCount(c=>c+20)}>
@@ -885,20 +779,9 @@ export default function App() {
             subreddits={subreddits}
             joinedSubs={joinedSubs}
             user={user}
-            initialRepositoryId={shareRepoId}
-            onClose={() => { setShowCreatePost(false); setShareRepoId('') }}
+            onClose={() => setShowCreatePost(false)}
             onSuccess={() => fetchAll()}
             onExploreRedirect={navExplore}
-          />
-        )}
-        {showCreateRepo && (
-          <CreateRepoModal
-            isOpen={showCreateRepo}
-            onClose={() => setShowCreateRepo(false)}
-            onSuccess={(createdRepo) => {
-              const ownerName = createdRepo.owner?.username || user?.username
-              if (ownerName && createdRepo.name) navOpenRepo(ownerName, createdRepo.name)
-            }}
           />
         )}
         {editPost && (

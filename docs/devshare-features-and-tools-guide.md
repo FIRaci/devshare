@@ -1,6 +1,6 @@
 # TÀI LIỆU ĐẦY ĐỦ: CÔNG CỤ, KIẾN TRÚC GIAO DIỆN & CHỨC NĂNG WEB DEVSHARE
 
-> **Phiên bản hệ thống:** 3.0.0 (Reddit Feed × Jupyter Notebook Editor × GitHub Repositories)  
+> **Phiên bản hệ thống:** 3.1.0 (Reddit Feed × Discord Communities × Jupyter Notebook Editor)  
 > **Cổng vận hành local:** Frontend `http://localhost:5173` | Backend API `http://localhost:3001` | PostgreSQL `localhost:5433`  
 > **Mã nguồn:** [github.com/FIRaci/devshare](https://github.com/FIRaci/devshare)
 
@@ -29,7 +29,7 @@ DevShare được thiết kế theo kiến trúc **Monorepo tách biệt Fronten
 | **@elysiajs/jwt** | `^1.4.2` | Cấp phát và xác thực JSON Web Token (`Bearer JWT`) qua middleware `authGuard`. |
 | **@elysiajs/cors & static** | `^1.4.x` | Quản lý chính sách CORS và phục vụ tệp tĩnh (`/uploads/*`). |
 | **Prisma ORM & pg adapter** | `7.8.0` | Ánh xạ dữ liệu an toàn kiểu (Type-Safe), quản lý transaction (`db.$transaction`). |
-| **PostgreSQL (Docker)** | `15-alpine` | Cơ sở dữ liệu quan hệ chuẩn 3NF lưu trữ cả Mạng xã hội lẫn Virtual Git (`Repository`, `RepoCommit`, `RepoFile`). |
+| **PostgreSQL (Docker)** | `15-alpine` | Cơ sở dữ liệu quan hệ chuẩn 3NF lưu trữ toàn bộ Mạng xã hội, Cộng đồng, Bài viết, Bình luận và Thông báo (`9 Models`). |
 
 ### 1.3. Công cụ Kiểm thử, Chất lượng mã nguồn & Vận hành
 - **ESLint 10.3.0** (`eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`): Kiểm soát lỗi logic Hook và sạch mã nguồn.
@@ -93,23 +93,8 @@ Giao diện DevShare sử dụng phong cách **Modern Developer Minimalist** v�
 5. **Trình kết xuất Code & Jupyter Notebook (`CodeBlockViewer` & `JupyterNotebookRenderer`):**
    - Hiển thị code có màu cú pháp, nút `Wrap` dòng, `Copy`, badge màu ngôn ngữ và khả năng giải mã cell `In [x]` / `Out [x]` hoặc JSON `.ipynb`.
 
-### 3.4. Hệ thống Quản lý Mã nguồn & Commit chuẩn GitHub (`/repos` & `/u/:owner/:repo`)
-1. **Virtual Git trong PostgreSQL:** Lưu trữ đầy đủ `Repository` (Public/Private), `RepoBranch` (`main`), `RepoCommit`, `RepoFile`, và `RepoStar`.
-2. **Danh sách & Khám phá Kho lưu trữ (`RepoListView`):** Tìm kiếm theo tên/mô tả, lọc `All Repos` và `My Repos` (hiển thị cả repo Private của chính mình), nút `+ New repository`.
-3. **Cây Thư mục Phân cấp (`RepoFileTree`):** Gom nhóm tự động thư mục (`src/`, `docs/`) và tệp tin, thanh đường dẫn Breadcrumb (`root / src`), hiển thị commit message + thời gian mới nhất của từng tệp, và tự động render `README.md`.
-4. **Trình đọc Mã nguồn (`RepoCodeViewer`):** Tô màu cú pháp tự động theo phần mở rộng tệp (`.ts`, `.py`, `.sql`, `.rs`, `.go`, `.css`, `.html`, `.md`), đánh số dòng, nút `Copy`, và nút chuyển `Preview / Code` cho Markdown.
-5. **Web Commit Trực tiếp (`RepoFileEditorModal`):**
-   - Cho phép **Tạo file mới**, **Upload file text từ máy** (giới hạn 512KB), **Chỉnh sửa file trực tiếp**, hoặc **Xóa file** ngay trên web với form nhập `Commit message`.
-   - Backend tự động kiểm tra quyền sở hữu, lọc chống Path Traversal (`sanitizeRepoFilePath`), sinh mã Hash commit 7 ký tự và lưu snapshot thay đổi.
-6. **Lịch sử Commit & Visual Diff Viewer (`RepoCommitHistory` & `RepoCommitDiffViewer`):**
-   - Xem dòng thời gian mọi commit kèm tác giả và mã Hash.
-   - Xem chi tiết Diff từng dòng theo phong cách GitHub: thống kê `+additions` / `-deletions`, nền xanh cho dòng thêm (`+`), nền đỏ cho dòng xóa (`-`).
-7. **Tích hợp Hai chiều giữa GitHub Repo và Bảng tin Reddit:**
-   - Nút **Share to Feed** trong Repository mở nhanh trình đăng bài kèm repo được gắn sẵn.
-   - Trong trình đăng bài (`PostMetaSelectors`), cho phép chọn gắn bất kỳ Repository nào vào bài viết; hiển thị thẻ `RepoPostBadge` có số Star và liên kết mở thẳng kho mã nguồn từ Feed, Chi tiết bài viết và Trang cá nhân.
-
-### 3.5. Rich Media, Social Embed & Hồ sơ Người dùng
+### 3.4. Rich Media, Social & External GitHub Link Embeds & Hồ sơ Người dùng
 - **Upload Đa phương tiện (`/upload`):** Hỗ trợ Ảnh, Video, PDF, Text tối đa **50MB/tệp**, hiển thị dạng Lưới 1–4 ảnh kèm **Lightbox** phóng to toàn màn hình.
-- **Bóc tách Link Preview Thông minh (`link-preview-helper.ts`):** Tự động trích xuất OpenGraph & oEmbed an toàn (`iframe sandbox`) cho **GitHub**, **YouTube**, **TikTok**, **Facebook**, **Instagram**, **X/Twitter**, **CodePen**, **StackBlitz**, **Figma**.
-- **Hồ sơ Cá nhân (`ProfilePage`):** Tùy biến Username, Bio (hỗ trợ ảnh Markdown), Avatar Color/Image, Banner; quản lý 4 tab **Posts**, **Repositories**, **Comments**, và **Saved**.
+- **Bóc tách Link Preview Thông minh (`link-preview-helper.ts`):** Tự động trích xuất OpenGraph & oEmbed an toàn (`iframe sandbox`) cho **GitHub Repositories bên ngoài**, **YouTube**, **TikTok**, **Facebook**, **Instagram**, **X/Twitter**, **CodePen**, **StackBlitz**, **Figma**.
+- **Hồ sơ Cá nhân (`ProfilePage`):** Tùy biến Username, Bio (hỗ trợ ảnh Markdown), Avatar Color/Image, Banner; quản lý 3 tab **Posts**, **Comments**, và **Saved**.
 - **Thông báo & Kiểm duyệt:** Tự động gửi thông báo khi có bài mới trong cộng đồng theo dõi, có người bình luận hoặc trả lời bình luận; hỗ trợ Báo cáo vi phạm (`Report`), Ghim ghi chú (`Community Note`) và phân quyền `USER / MODERATOR / ADMIN`.

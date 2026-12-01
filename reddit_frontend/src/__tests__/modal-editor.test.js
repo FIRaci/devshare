@@ -78,32 +78,6 @@ function runModalEditorTests() {
   const fallbackOption = getLanguageOption('unknown-xyz-lang')
   console.assert(fallbackOption.id === 'python', 'getLanguageOption fallback failed')
   console.log('✓ Test 5: Searchable combobox search and category filtering verified 100%')
-
-  // Test 6: Verify GitHub-style Repository & Commit integration files and CSS
-  const requiredRepoFiles = [
-    '../repo-list-view.jsx',
-    '../repo-container-view.jsx',
-    '../repo-header.jsx',
-    '../repo-file-tree.jsx',
-    '../repo-code-viewer.jsx',
-    '../repo-file-editor-modal.jsx',
-    '../repo-commit-history.jsx',
-    '../repo-commit-diff-viewer.jsx',
-    '../repo-post-badge.jsx',
-    '../create-repo-modal.jsx',
-    '../post-meta-selectors.jsx',
-    '../profile-repos-tab.jsx'
-  ]
-  for (const rel of requiredRepoFiles) {
-    if (!fs.existsSync(path.resolve(__dirname, rel))) {
-      throw new Error(`Missing repository component: ${rel}`)
-    }
-  }
-  if (!cssContent.includes('.repo-header-container') || !cssContent.includes('.repo-diff-viewer') || !cssContent.includes('.repo-post-badge')) {
-    throw new Error('CSS missing GitHub repository and diff styling rules')
-  }
-  console.log('✓ Test 6: GitHub-style Repository, File Tree, Code Viewer, Commit Diff & Feed integration verified')
-
   console.log('>>> ALL VERIFICATION TESTS PASSED SUCCESSFULLY! <<<')
 }
 

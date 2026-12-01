@@ -9,9 +9,6 @@ import { PostModalFooter } from './post-modal-footer'
 import { PostModalCommunityPrompt } from './post-modal-community-prompt'
 import { PostMetaSelectors } from './post-meta-selectors'
 import { useCreatePostForm } from './use-create-post-form'
-import { getToken } from './api'
-
-const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
 const CreatePostModal = React.memo(function CreatePostModal({
   subreddits = [],
@@ -20,12 +17,10 @@ const CreatePostModal = React.memo(function CreatePostModal({
   onClose,
   onSuccess,
   onExploreRedirect,
-  initialPost = null,
-  initialRepositoryId = ''
+  initialPost = null
 }) {
   const [viewMode, setViewMode] = useState('editor') // 'editor' | 'split' | 'preview'
   const [showCodeModal, setShowCodeModal] = useState(false)
-  const [repositories, setRepositories] = useState([])
 
   const {
     isEdit,
@@ -40,15 +35,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
     uploadFile,
     handleInsertCodeSnippet,
     submit
-  } = useCreatePostForm({ initialPost, initialRepositoryId, onSuccess, onClose })
-
-  useEffect(() => {
-    const token = getToken()
-    fetch(`${API}/repos`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(r => r.json())
-      .then(d => { if (Array.isArray(d)) setRepositories(d) })
-      .catch(() => {})
-  }, [])
+  } = useCreatePostForm({ initialPost, onSuccess, onClose })
 
   // Lock background body scroll while modal is active
   useEffect(() => {
@@ -64,7 +51,6 @@ const CreatePostModal = React.memo(function CreatePostModal({
   }, [subreddits, joinedSubs])
 
   const currentSub = availableSubreddits.find(s => s.id === newPost.subredditId)
-  const selectedRepo = repositories.find(r => r.id === newPost.repositoryId) || initialPost?.repository || null
 
   const renderEditorWorkspace = () => (
     <>
@@ -124,9 +110,6 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 subredditId={newPost.subredditId}
                 onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
                 currentSub={currentSub}
-                repositories={repositories}
-                repositoryId={newPost.repositoryId}
-                onRepositoryChange={repositoryId => setNewPost(p => ({ ...p, repositoryId }))}
               />
 
               <div className="blog-title-group">
@@ -154,7 +137,6 @@ const CreatePostModal = React.memo(function CreatePostModal({
                       subredditName={currentSub?.name || ''}
                       authorName={user?.username || 'you'}
                       attachments={attachments}
-                      repository={selectedRepo}
                     />
                   </div>
                 </div>
@@ -165,7 +147,6 @@ const CreatePostModal = React.memo(function CreatePostModal({
                   subredditName={currentSub?.name || ''}
                   authorName={user?.username || 'you'}
                   attachments={attachments}
-                  repository={selectedRepo}
                 />
               ) : (
                 renderEditorWorkspace()

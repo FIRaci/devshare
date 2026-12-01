@@ -8,9 +8,8 @@
 
 ## 1. TỔNG QUAN MÔ HÌNH DỮ LIỆU
 
-CSDL DevShare gồm **14 Models** và **3 Enums** được chia thành hai nhóm liên kết chặt chẽ:
-1. **Nhóm Cộng đồng & Mạng xã hội (9 models):** `User`, `Subreddit`, `Post`, `Comment`, `Vote`, `Report`, `Subscription`, `Notification`, `Bookmark`.
-2. **Nhóm Virtual Git & Lưu trữ Mã nguồn (5 models):** `Repository`, `RepoBranch`, `RepoCommit`, `RepoFile`, `RepoStar`.
+CSDL DevShare gồm **9 Models** và **3 Enums** phục vụ hệ thống cộng đồng, bài viết kỹ thuật và tương tác xã hội:
+- `User`, `Subreddit`, `Post`, `Comment`, `Vote`, `Report`, `Subscription`, `Notification`, `Bookmark`.
 
 ---
 
@@ -23,51 +22,33 @@ erDiagram
     User ||--o{ Vote : "casts"
     User ||--o{ Subscription : "joins"
     User ||--o{ Bookmark : "saves"
-    User ||--o{ Repository : "owns"
-    User ||--o{ RepoStar : "stars"
+    User ||--o{ Notification : "receives"
+    User ||--o{ Report : "submits"
 
     Subreddit ||--o{ Post : "contains"
     Subreddit ||--o{ Subscription : "subscribers"
 
     Post ||--o{ Comment : "has"
     Post ||--o{ Vote : "votes"
-    Post }o--o| Repository : "attaches"
-
-    Repository ||--o{ RepoBranch : "branches"
-    Repository ||--o{ RepoCommit : "commits"
-    Repository ||--o{ RepoFile : "files"
-    Repository ||--o{ RepoStar : "starredBy"
-    RepoCommit ||--o{ RepoFile : "lastCommit"
+    Post ||--o{ Bookmark : "bookmarked"
+    Comment ||--o{ Comment : "replies"
 ```
 
 ---
 
-## 3. TỪ ĐIỂN DỮ LIỆU NHÓM VIRTUAL GIT & MỞ RỘNG (MỚI TRONG v3.0)
+## 3. TỪ ĐIỂN DỮ LIỆU CÁC BẢNG CỐT LÕI
 
-### 3.1. Bảng `Repository`
-| Trường | Kiểu | Ràng buộc / Ghi chú |
-| :--- | :--- | :--- |
-| `id` | `String` | Primary Key (`cuid()`) |
-| `name` | `String` | Tên kho lưu trữ; Unique kết hợp `[ownerId, name]` |
-| `description` | `String?` | Mô tả ngắn dự án |
-| `isPrivate` | `Boolean` | Mặc định `false` (Public) |
-| `stars` | `Int` | Tổng số lượt Star đồng bộ transaction |
-| `forks` | `Int` | Số lượng fork dự phòng mở rộng |
-| `ownerId` | `String` | FK -> `User.id` (`onDelete: Cascade`) |
-
-### 3.2. Bảng `RepoBranch`, `RepoCommit`, `RepoFile`, `RepoStar`
-- **`RepoBranch`**: `id`, `name` (mặc định `"main"`), `isDefault`, `repoId` (`@@unique([repoId, name])`).
-- **`RepoCommit`**: `id`, `hash` (7 ký tự short SHA), `message`, `authorName`, `authorId`, `repoId`, `branchId`, `changes` (`Json` lưu mảng `{ path, type, additions, deletions, diffLines }`).
-- **`RepoFile`**: `id`, `path` (ví dụ `"src/server.ts"`), `content`, `size`, `repoId`, `lastCommitId` (`@@unique([repoId, path])`).
-- **`RepoStar`**: Khóa chính phức hợp `@@id([userId, repoId])` ngăn star trùng lặp.
-
-### 3.3. Liên kết `Post` ↔ `Repository`
-- Bảng `Post` bổ sung trường `repositoryId String?` (`onDelete: SetNull`), cho phép gắn trực tiếp một kho mã nguồn vào bài viết kỹ thuật mà không làm mất bài viết nếu repo bị xóa.
+- **`User`**: `id`, `username`, `email`, `passwordHash`, `bio`, `avatarUrl`, `avatarColor`, `bannerUrl`, `role` (`USER | ADMIN`), `karma`.
+- **`Subreddit`**: `id`, `name`, `description`, `creatorId`, quan hệ `moderators` và `subscribers`.
+- **`Post`**: `id`, `title`, `content` (Markdown / Notebook Cells), `attachments` (`Json` cho `IMAGE`/`VIDEO`/`FILE`/`LINK`), `linkPreview` (`Json`), `communityNote`, FK `authorId` & `subredditId`.
+- **`Comment`**: `id`, `content`, `attachments` (`Json`), `parentId` tự tham chiếu hỗ trợ thảo luận đa tầng.
+- **`Notification`**: `type` (`POST_IN_SUBREDDIT | COMMENT_ON_POST | REPLY_TO_COMMENT`), `isRead`, `userId`, `actorId`, `postId`.
+- **`Report`**: `id`, `reason`, `status` (`PENDING | RESOLVED | DISMISSED`), `postId`, `commentId`, `reporterId`.
 
 ---
 
 ## 4. CHIẾN LƯỢC INDEXING & TOÀN VẸN DỮ LIỆU
 
-- **Composite Primary / Unique Keys:** `[userId, postId]` (`Vote`, `Bookmark`), `[userId, commentId]` (`Vote`), `[userId, subredditId]` (`Subscription`), `[userId, repoId]` (`RepoStar`), `[ownerId, name]` (`Repository`), `[repoId, path]` (`RepoFile`).
-- **Query Indexes:** `Post([subredditId, createdAt])`, `Post([createdAt])`, `Comment([postId, createdAt])`, `Notification([userId, isRead, createdAt])`, `RepoCommit([repoId, createdAt])`, `Repository([isPrivate, createdAt])`.
-- **Giao dịch Nguyên tử (`db.$transaction`):** Áp dụng cho Vote Up/Down và Star/Unstar Repository để tránh sai lệch bộ đếm khi đồng thời nhiều yêu cầu gửi tới.
+- **Composite Primary / Unique Keys:** `[userId, postId]` (`Vote`, `Bookmark`), `[userId, commentId]` (`Vote`), `[userId, subredditId]` (`Subscription`).
+- **Query Indexes:** `Post([subredditId, createdAt])`, `Post([createdAt])`, `Post([authorId])`, `Comment([postId, createdAt])`, `Notification([userId, isRead, createdAt])`.
+- **Giao dịch Nguyên tử (`db.$transaction`):** Áp dụng cho Vote Up/Down và cập nhật Karma tác giả nhằm tránh sai lệch bộ đếm khi đồng thời nhiều yêu cầu gửi tới.

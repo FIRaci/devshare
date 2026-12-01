@@ -57,8 +57,8 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{dsMuted} DevShare v3.0 — Tài liệu Kỹ thuật \& Kiến trúc Web}
-\fancyhead[R]{\small\color{dsMuted} Reddit $\times$ Notebook $\times$ GitHub}
+\fancyhead[L]{\small\color{dsMuted} DevShare v3.1 — Tài liệu Kỹ thuật \& Kiến trúc Web}
+\fancyhead[R]{\small\color{dsMuted} Reddit $\times$ Discord $\times$ Notebook}
 \fancyfoot[C]{\small\color{dsMuted} Trang \thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
@@ -81,12 +81,12 @@
   \end{tikzpicture}
 
   \vspace*{1.2cm}
-  {\color{dsPrimary}\bfseries\small TÀI LIỆU KỸ THUẬT CHÍNH THỨC $\cdot$ PHIÊN BẢN 3.0.0}
+  {\color{dsPrimary}\bfseries\small TÀI LIỆU KỸ THUẬT CHÍNH THỨC $\cdot$ PHIÊN BẢN 3.1.0}
   \vspace{0.6cm}
 
   {\color{white}\fontsize{34}{40}\selectfont\bfseries DevShare Platform\par}
   \vspace{0.4cm}
-  {\color{dsLightBg}\Large Nền tảng Cộng đồng Lập trình viên Tích hợp Bảng tin Thảo luận,\\ Trình soạn thảo Notebook 35+ Ngôn ngữ \& Lưu trữ Mã nguồn GitHub\par}
+  {\color{dsLightBg}\Large Nền tảng Cộng đồng Lập trình viên Tích hợp Bảng tin Thảo luận,\\ Cộng đồng Discord \& Trình soạn thảo Notebook 35+ Ngôn ngữ\par}
 
   \vspace{5.2cm}
 
@@ -97,7 +97,7 @@
         \textbf{Kiến trúc:} & Client-Server Monorepo (Frontend SPA + REST API Backend) \\
         \textbf{Frontend Stack:} & React 19.2.6, Vite 8.0.12, Framer Motion 12.38, Lucide Icons \\
         \textbf{Backend Stack:} & Bun Runtime, ElysiaJS Framework, Prisma ORM 7.8.0, PostgreSQL 15 \\
-        \textbf{Mô hình Sản phẩm:} & Reddit Feed $\times$ Discord Communities $\times$ Jupyter Notebook $\times$ GitHub Repo \\
+        \textbf{Mô hình Sản phẩm:} & Reddit Feed $\times$ Discord Communities $\times$ Jupyter Notebook \\
         \textbf{Mã nguồn:} & \url{https://github.com/FIRaci/devshare}
       \end{tabularx}
     };
@@ -113,7 +113,7 @@
 % ── CHAPTER 1: TOOLS & TECH STACK ────────────────────────────────────────────
 \chapter{Công cụ \& Kiến trúc Công nghệ}
 
-DevShare được xây dựng nhằm thống nhất ba nhu cầu cốt lõi của kỹ sư phần mềm trong cùng một ứng dụng duy nhất: \textbf{thảo luận cộng đồng} (kiểu Reddit \& Discord), \textbf{soạn thảo tài liệu kỹ thuật} (kiểu Jupyter Notebook), và \textbf{lưu trữ mã nguồn có lịch sử commit} (kiểu GitHub).
+DevShare được xây dựng nhằm thống nhất hai nhu cầu cốt lõi của kỹ sư phần mềm trong cùng một ứng dụng duy nhất: \textbf{thảo luận cộng đồng} (kiểu Reddit \& Discord) và \textbf{soạn thảo tài liệu kỹ thuật} (kiểu Jupyter Notebook kèm 35+ ngôn ngữ \& liên kết GitHub).
 
 \section{Bộ Công cụ Xây dựng Web (Technology Stack)}
 
@@ -128,7 +128,7 @@ DevShare được xây dựng nhằm thống nhất ba nhu cầu cốt lõi củ
     \textbf{Frontend UI} & React 19.2.6 & Xây dựng giao diện SPA theo kiến trúc Component module hóa, tối ưu render qua \texttt{React.memo} và \texttt{useDeferredValue}. \\
     & Vite 8.0.12 & Công cụ build ES Module siêu tốc (~468ms production bundle), HMR tức thời. \\
     & Framer Motion 12.38 & Điều khiển hoạt ảnh Modal, Dropdown, Micro-interactions cho nút Vote và chuyển tab. \\
-    & Lucide React 1.16 & Hệ thống Icon vector đồng nhất trên toàn bộ Feed, Toolbar và Repo Browser. \\
+    & Lucide React 1.16 & Hệ thống Icon vector đồng nhất trên toàn bộ Feed, Toolbar và Profile. \\
     & React Hot Toast 2.6 & Hiển thị thông báo trạng thái tức thì (Loading, Success, Error). \\
     & Custom Highlighter & Tokenizer tự chủ (\texttt{code-syntax-highlighter.jsx}) kèm LRU Cache 1.200 dòng code. \\
     \midrule
@@ -138,9 +138,9 @@ DevShare được xây dựng nhằm thống nhất ba nhu cầu cốt lõi củ
     & Prisma ORM 7.8.0 & Truy vấn an toàn kiểu (Type-Safe SQL), quản lý transaction nguyên tử (\texttt{db.\$transaction}). \\
     & PostgreSQL 15 & Hệ quản trị CSDL quan hệ Dockerized (cổng \texttt{5433}), hỗ trợ \texttt{JSONB} và Composite Keys. \\
     \midrule
-    \textbf{Kiểm thử \& QA} & ESLint 10.3 + Hooks & Kiểm soát quy tắc React Hooks, Refresh và chuẩn mã nguồn sạch 0 lỗi. \\
-    & Bun / Node Test & Kiểm thử đơn vị Parser Notebook, Combobox 35+ ngôn ngữ, Git Diff \& Tree Builder. \\
-    & Playwright Chromium & Kiểm thử E2E thực tế quy trình đăng nhập, cuộn Modal, tạo Repo, Commit \& Diff. \\
+    \textbf{Kiểm thử \& QA} & ESLint 10.3 + Hooks & Kiểm soát quy tắc React Hooks, Refresh và chuẩn mã nguồn sạch. \\
+    & Node Unit Test & Kiểm thử đơn vị Parser Notebook, Modal Split View \& Combobox 35+ ngôn ngữ. \\
+    & Playwright Chromium & Kiểm thử E2E thực tế quy trình đăng nhập, cuộn Modal, Combobox \& giao diện Light/Dark. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -155,17 +155,17 @@ DevShare được xây dựng nhằm thống nhất ba nhu cầu cốt lõi củ
     accent/.style={draw=dsPrimary, thick, rounded corners=5pt, fill=dsLightSurface2, minimum width=3.9cm, minimum height=1.25cm, align=center, font=\small},
     db/.style={draw=dsPrimaryDark, thick, rounded corners=6pt, fill=dsLightBg, minimum width=4.2cm, minimum height=1.25cm, align=center, font=\small}
   ]
-    \node[accent] (client) {\textbf{React 19 SPA (Vite 8)}\\Feed $\cdot$ Explore $\cdot$ Notebook $\cdot$ Git UI};
+    \node[accent] (client) {\textbf{React 19 SPA (Vite 8)}\\Feed $\cdot$ Explore $\cdot$ Notebook $\cdot$ Profile};
     \node[box, below=1.0cm of client] (guard) {\textbf{ElysiaJS API Gateway (Bun)}\\Rate Limiter $\cdot$ JWT AuthGuard $\cdot$ CORS};
     \node[box, below left=1.0cm and 0.4cm of guard] (social) {\textbf{Social Engine}\\Posts $\cdot$ Comments $\cdot$ Subreddits};
-    \node[box, below right=1.0cm and 0.4cm of guard] (git) {\textbf{Virtual Git Engine}\\Repos $\cdot$ Tree $\cdot$ Commits $\cdot$ Diff};
-    \node[db, below=2.9cm of guard] (pg) {\textbf{PostgreSQL 15 Database}\\Prisma ORM 7 (14 Models $\cdot$ 3NF)};
+    \node[box, below right=1.0cm and 0.4cm of guard] (media) {\textbf{Media \& Embed Engine}\\Upload 50MB $\cdot$ Link Preview $\cdot$ Reports};
+    \node[db, below=2.9cm of guard] (pg) {\textbf{PostgreSQL 15 Database}\\Prisma ORM 7 (9 Models $\cdot$ 3NF)};
 
     \draw[-{Stealth[length=2.5mm]}, thick, dsPrimaryDark] (client) -- node[right, font=\footnotesize\color{dsMuted}]{REST API + Bearer JWT} (guard);
     \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (guard) -- (social);
-    \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (guard) -- (git);
+    \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (guard) -- (media);
     \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (social) -- (pg);
-    \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (git) -- (pg);
+    \draw[-{Stealth[length=2.5mm]}, thick, dsDarkSurface] (media) -- (pg);
   \end{tikzpicture}
   \caption{Mô hình Luồng Dữ liệu giữa Frontend SPA, API Gateway và PostgreSQL}
 \end{figure}
@@ -173,7 +173,7 @@ DevShare được xây dựng nhằm thống nhất ba nhu cầu cốt lõi củ
 % ── CHAPTER 2: WEB FEATURES ──────────────────────────────────────────────────
 \chapter{Hệ thống Chức năng Web Toàn diện}
 
-DevShare tổ chức toàn bộ nghiệp vụ xoay quanh 6 phân hệ chức năng liên kết chặt chẽ với nhau.
+DevShare tổ chức toàn bộ nghiệp vụ xoay quanh 5 phân hệ chức năng liên kết chặt chẽ với nhau.
 
 \section{Bảng tin Kỹ thuật \& Thảo luận Cộng đồng (Reddit Feed)}
 \begin{itemize}
@@ -200,21 +200,11 @@ DevShare tổ chức toàn bộ nghiệp vụ xoay quanh 6 phân hệ chức nă
   \item \textbf{Kết xuất Jupyter Notebook:} Hỗ trợ tự động nhận diện và hiển thị đẹp mắt định dạng JSON \texttt{.ipynb} cũng như các cell \texttt{In [x]} / \texttt{Out [x]}.
 \end{itemize}
 
-\section{Quản lý Repository \& Commit chuẩn GitHub}
-\begin{itemize}
-  \item \textbf{Khởi tạo Kho Mã nguồn:} Tạo Repository chế độ \textit{Public} hoặc \textit{Private}, tự động sinh nhánh mặc định \texttt{main}, file \texttt{README.md} và commit khởi đầu.
-  \item \textbf{Duyệt Cây Thư mục Phân cấp:} Hiển thị cấu trúc thư mục và tệp tin với Breadcrumb (\texttt{root / src}), thông điệp commit cuối cùng của từng tệp và bản xem trước \texttt{README.md}.
-  \item \textbf{Trình Đọc Mã Nguồn:} Đánh số dòng chuẩn xác, tô màu cú pháp tự động theo phần mở rộng tệp, hỗ trợ nút Copy và chuyển đổi xem trước cho Markdown.
-  \item \textbf{Web Commit Trực tiếp:} Hỗ trợ \textbf{Create file}, \textbf{Upload file} từ máy (tối đa 512KB), \textbf{Edit file} và \textbf{Delete file} trực tiếp trên web kèm form Commit Message tiêu chuẩn.
-  \item \textbf{Lịch sử Commit \& Visual Diff Viewer:} Theo dõi mọi thay đổi theo dòng thời gian kèm mã hash SHA 7 ký tự; hiển thị diff trực quan từng dòng thêm mới (\texttt{+}) và xóa bỏ (\texttt{-}).
-  \item \textbf{Tích hợp Hai chiều với Bảng tin:} Người dùng có thể nhấn \textbf{Share to Feed} trong Repo hoặc chọn gắn Repository ngay khi tạo bài viết; thẻ \texttt{RepoPostBadge} giúp mở thẳng mã nguồn từ bảng tin.
-\end{itemize}
-
 \section{Đa phương tiện, Social Embed, Hồ sơ \& Kiểm duyệt}
 \begin{itemize}
   \item \textbf{Upload \& Lightbox:} Hỗ trợ tải tệp tới 50MB (Ảnh, Video, PDF, Text); lưới hiển thị 1--4 ảnh kèm Lightbox phóng to toàn màn hình.
-  \item \textbf{OpenGraph \& oEmbed An toàn:} Tự động tạo thẻ xem trước tương tác cho \textit{GitHub, YouTube, CodePen, StackBlitz, Figma, X/Twitter, TikTok, Facebook, Instagram} bên trong \texttt{iframe sandbox}.
-  \item \textbf{Hồ sơ Cá nhân 4 Tab:} Quản lý \textit{Posts}, \textit{Repositories}, \textit{Comments}, \textit{Saved}; tùy biến Avatar màu/ảnh, Banner và Bio Markdown.
+  \item \textbf{OpenGraph \& oEmbed An toàn:} Tự động tạo thẻ xem trước tương tác cho \textit{GitHub ngoài, YouTube, CodePen, StackBlitz, Figma, X/Twitter, TikTok, Facebook, Instagram} bên trong \texttt{iframe sandbox}.
+  \item \textbf{Hồ sơ Cá nhân 3 Tab:} Quản lý \textit{Posts}, \textit{Comments}, \textit{Saved}; tùy biến Avatar màu/ảnh, Banner và Bio Markdown.
   \item \textbf{Thông báo \& Kiểm duyệt:} Thông báo sự kiện khi có bài mới, bình luận hoặc phản hồi; hỗ trợ báo cáo vi phạm (\textit{Report}) và gắn ghi chú xác thực (\textit{Community Note}).
 \end{itemize}
 
@@ -250,20 +240,20 @@ DevShare theo đuổi triết lý giao diện tối giản hiện đại dành r
   \item \textbf{Phông chữ UI:} \texttt{Plus Jakarta Sans} (trọng số 400--800), mang lại cảm giác sắc nét cho tiêu đề và dễ đọc ở đoạn văn dài.
   \item \textbf{Phông chữ Mã nguồn:} \texttt{Fira Code} / \texttt{Consolas} với \texttt{line-height: 1.6}.
   \item \textbf{Mã hóa Màu Cell Notebook:} Viền trái dày \texttt{4px} giúp phân biệt nhanh cấu trúc bài viết: \swatch{dsGreen}{Text \#10B981}, \swatch{dsPrimary}{Code \#5C7CFA}, \swatch{dsPurple}{Image \#8B5CF6}.
-  \item \textbf{Mã hóa Màu Diff Git:} Dòng thêm mới sử dụng sắc xanh \swatch{dsGreen}{\#10B981} và dòng xóa bỏ sử dụng sắc đỏ \swatch{dsRed}{\#EF4444}, giúp rà soát thay đổi mã nguồn trực quan như GitHub.
 \end{itemize}
 
 % ── CHAPTER 4: DATABASE & API ────────────────────────────────────────────────
 \chapter{Cơ sở Dữ liệu \& Danh mục API}
 
-\section{Thiết kế Cơ sở Dữ liệu (14 Models Prisma)}
-Mô hình dữ liệu quan hệ trên PostgreSQL gồm 2 khối chính:
+\section{Thiết kế Cơ sở Dữ liệu (9 Models Prisma)}
+Mô hình dữ liệu quan hệ 3NF trên PostgreSQL gồm 9 bảng cốt lõi:
 \begin{itemize}
-  \item \textbf{Khối Mạng xã hội (9 bảng):} \texttt{User}, \texttt{Subreddit}, \texttt{Post}, \texttt{Comment} (đệ quy \texttt{parentId}), \texttt{Vote}, \texttt{Report}, \texttt{Subscription}, \texttt{Notification}, \texttt{Bookmark}.
-  \item \textbf{Khối Virtual Git (5 bảng):} \texttt{Repository}, \texttt{RepoBranch}, \texttt{RepoCommit} (lưu diff JSON), \texttt{RepoFile}, \texttt{RepoStar}.
+  \item \textbf{Người dùng \& Cộng đồng:} \texttt{User}, \texttt{Subreddit}, \texttt{Subscription}.
+  \item \textbf{Nội dung \& Tương tác:} \texttt{Post}, \texttt{Comment} (đệ quy \texttt{parentId}), \texttt{Vote}, \texttt{Bookmark}.
+  \item \textbf{Hệ sinh thái \& An toàn:} \texttt{Notification}, \texttt{Report}.
 \end{itemize}
 
-\section{Danh mục 8 Nhóm API Backend (\texttt{/api})}
+\section{Danh mục 7 Nhóm API Backend (\texttt{/api})}
 
 \begin{table}[htbp]
   \centering
@@ -274,10 +264,9 @@ Mô hình dữ liệu quan hệ trên PostgreSQL gồm 2 khối chính:
     \textbf{Module} & \textbf{Prefix} & \textbf{Chức năng Chính} \\
     \midrule
     \texttt{auth.ts} & \texttt{/auth} & Đăng ký, Đăng nhập JWT, Xem \& Cập nhật hồ sơ (\texttt{/me/:username}) \\
-    \texttt{posts.ts} & \texttt{/posts} & Feed lọc/sắp xếp, Tạo/Sửa/Xóa (kèm Join Gate \& \texttt{repositoryId}), Vote, Save, Admin Note \\
+    \texttt{posts.ts} & \texttt{/posts} & Feed lọc/sắp xếp, Tạo/Sửa/Xóa (kèm Join Gate \& Link Preview), Vote, Save, Admin Note \\
     \texttt{comments.ts} & \texttt{/comments} & Tải cây bình luận, Tạo/Sửa/Xóa bình luận \& reply, Vote, Trigger Notification \\
     \texttt{subreddits.ts} & \texttt{/subreddits} & Tạo cộng đồng, Join/Leave, Danh sách thành viên, Quản lý Moderator \\
-    \texttt{repositories.ts} & \texttt{/repos} & Tạo/Xóa Repo, Star, Tree thư mục, Đọc file, Web Commit, Lịch sử \& Diff Commit \\
     \texttt{notifications.ts} & \texttt{/notifications} & Đọc thông báo mới, Đánh dấu đã đọc toàn bộ \\
     \texttt{reports.ts} & \texttt{/reports} & Gửi báo cáo vi phạm, Tra cứu báo cáo (Admin) \\
     \texttt{upload.ts} & \texttt{/upload} & Upload tệp đa phương tiện 50MB kèm header CSP an toàn \\
@@ -291,16 +280,15 @@ Mô hình dữ liệu quan hệ trên PostgreSQL gồm 2 khối chính:
 \section{Chiến lược Bảo mật \& Toàn vẹn Hệ thống}
 \begin{itemize}
   \item \textbf{Xác thực Stateless JWT:} Kiểm tra token tại global \texttt{authGuard}; tự động đăng xuất client khi nhận mã lỗi \texttt{401}.
-  \item \textbf{Chống Path Traversal \& Truy cập Trái phép:} \texttt{sanitizeRepoFilePath} loại bỏ \texttt{..} và \texttt{.git/}; \texttt{resolveRepoAccess} chặn đọc/ghi repo Private nếu không phải chủ sở hữu.
+  \item \textbf{Rate Limiting \& Join Gate:} Giới hạn tần suất truy cập theo IP; yêu cầu tham gia cộng đồng trước khi tạo bài viết mới.
   \item \textbf{Chống SSRF \& XSS:} Kiểm duyệt URL trích xuất metadata; render Markdown thuần bằng React JSX không dùng \texttt{dangerouslySetInnerHTML}.
 \end{itemize}
 
 \section{Kết quả Kiểm thử \& Xác thực Thực tế}
 \begin{itemize}
-  \item \textbf{Unit Tests Backend (\texttt{repo-utils.test.ts}):} 4/4 test đạt chuẩn (Diff calculation, Tree grouping, Subfolder navigation, Path sanitization).
-  \item \textbf{Unit Tests Frontend (\texttt{notebook-parser.test.js} \& \texttt{modal-editor.test.js}):} 12/12 test đạt chuẩn (Biên dịch 2 chiều Markdown--Cells, Danh mục 33+ ngôn ngữ, Tìm kiếm combobox, Quy tắc CSS scroll \& popover).
-  \item \textbf{ESLint \& Production Build:} 0 lỗi lint trên toàn bộ các module mới; \texttt{vite build} hoàn tất dưới 500ms.
-  \item \textbf{Playwright E2E Verification:} Xác thực trực tiếp trên Chromium toàn bộ luồng tạo bài viết Notebook, tìm kiếm combobox ngôn ngữ, tạo Repository, Web Commit \texttt{src/server.ts}, xem mã tô màu cú pháp và kiểm tra Visual Diff \texttt{+2/-1}.
+  \item \textbf{Unit Tests Frontend (\texttt{notebook-parser.test.js} \& \texttt{modal-editor.test.js}):} 11/11 test đạt chuẩn (Biên dịch 2 chiều Markdown--Cells, Danh mục 33+ ngôn ngữ, Tìm kiếm combobox, Quy tắc CSS scroll \& popover).
+  \item \textbf{ESLint \& Production Build:} 0 lỗi lint trên toàn bộ các file giao diện cập nhật; \texttt{vite build} hoàn tất dưới 600ms.
+  \item \textbf{Playwright E2E Verification:} Xác thực trực tiếp trên Chromium toàn bộ luồng Home Feed Light/Dark, Discord Explore, Notebook Editor Split View \& Combobox 35+ ngôn ngữ, và trang Hồ sơ 3 tab.
 \end{itemize}
 
 \end{document}

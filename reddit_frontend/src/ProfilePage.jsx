@@ -2,14 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft, MessageSquare, ArrowBigUp, Calendar, Award,
-  FileText, Edit2, Check, X, Palette, Upload, Bookmark, GitBranch
+  FileText, Edit2, Check, X, Palette, Upload, Bookmark
 } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import toast from 'react-hot-toast'
 import MediaRenderer from './MediaRenderer'
 import MarkdownRenderer from './MarkdownRenderer'
-import { ProfileReposTab } from './profile-repos-tab'
-import RepoPostBadge from './repo-post-badge'
 import { getToken } from './api'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -30,7 +28,7 @@ const AVATAR_COLORS = [
   '#51CF66','#20C997','#15AABF','#339AF0','#F76707'
 ]
 
-export default function ProfilePage({ username, onBack, onPostClick, onUsernameChange, onProfileSaved, onOpenRepo, onCreateRepo }) {
+export default function ProfilePage({ username, onBack, onPostClick, onUsernameChange, onProfileSaved }) {
   const { user: me, updateUser } = useAuth()
   const [profile, setProfile] = useState(null)
   const [tab, setTab] = useState('posts')
@@ -220,7 +218,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
               <div className="stat-chip"><Award size={14}/><span>{profile.karma}</span><small>karma</small></div>
               <div className="stat-chip"><Calendar size={14}/><span>{joinDate}</span><small>joined</small></div>
               <div className="stat-chip"><FileText size={14}/><span>{profile._count?.posts ?? 0}</span><small>posts</small></div>
-              <div className="stat-chip"><GitBranch size={14}/><span>{profile._count?.repositories ?? 0}</span><small>repos</small></div>
               <div className="stat-chip"><MessageSquare size={14}/><span>{profile._count?.comments ?? 0}</span><small>comments</small></div>
             </div>
           </div>
@@ -231,9 +228,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
       <div className="profile-tab-bar">
         <button className={tab === 'posts' ? 'active' : ''} onClick={() => setTab('posts')}>
           <FileText size={14}/> Posts
-        </button>
-        <button className={tab === 'repos' ? 'active' : ''} onClick={() => setTab('repos')}>
-          <GitBranch size={14}/> Repositories
         </button>
         <button className={tab === 'comments' ? 'active' : ''} onClick={() => setTab('comments')}>
           <MessageSquare size={14}/> Comments
@@ -261,7 +255,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
                   <h3 className="post-title">{post.title}</h3>
                   {post.content && <div className="post-content-preview"><MarkdownRenderer content={post.content} compact /></div>}
                   <MediaRenderer post={post} isFeed={true} />
-                  {post.repository && <RepoPostBadge repo={post.repository} onOpenRepo={onOpenRepo} />}
                   <div className="post-actions">
                     <span className="action-btn">
                       <ArrowBigUp size={14}/>
@@ -272,14 +265,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
                 </div>
               </div>
             ))
-        )}
-        {tab === 'repos' && (
-          <ProfileReposTab
-            username={profile.username}
-            isMe={isMe}
-            onOpenRepo={onOpenRepo}
-            onCreateRepo={onCreateRepo}
-          />
         )}
         {tab === 'comments' && (
           profile.comments?.length === 0
@@ -311,7 +296,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
                   <h3 className="post-title">{post.title}</h3>
                   {post.content && <div className="post-content-preview"><MarkdownRenderer content={post.content} compact /></div>}
                   <MediaRenderer post={post} isFeed={true} />
-                  {post.repository && <RepoPostBadge repo={post.repository} onOpenRepo={onOpenRepo} />}
                   <div className="post-actions">
                     <span className="action-btn">
                       <ArrowBigUp size={14}/>
