@@ -26,6 +26,7 @@ d:\Test3\
 │           ├── subreddits.ts             # Communities, Join/Leave, Moderators, Settings
 │           ├── notifications.ts          # Quản lý & đọc thông báo người dùng
 │           ├── reports.ts                # Báo cáo nội dung vi phạm
+│           ├── admin.ts                  # Admin Dashboard API (/stats, /users, /reports, /subreddits)
 │           └── upload.ts                 # Tải lên tệp đa phương tiện kèm CSP headers
 │
 ├── reddit_frontend/                      # Frontend SPA (React 19 + Vite 8 + Framer Motion)
@@ -62,6 +63,7 @@ d:\Test3\
 │       ├── MarkdownRenderer.jsx          # Trình kết xuất Markdown chống XSS
 │       ├── MediaRenderer.jsx, Lightbox.jsx # Lưới ảnh/video/oEmbed & Lightbox phóng to
 │       ├── ProfilePage.jsx               # Trang cá nhân 3 tab (Posts/Comments/Saved)
+│       ├── AdminDashboard.jsx, use-admin-dashboard.js, admin-*.jsx # Bảng điều khiển Admin (/admin)
 │       ├── CommentComposer.jsx, action-modal.jsx, UserAvatar.jsx # Bình luận, thao tác Admin/Mod, Avatar
 │       └── __tests__/                    # Unit tests Parser, Combobox & CSS UI
 │

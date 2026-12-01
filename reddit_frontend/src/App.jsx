@@ -12,6 +12,7 @@ import CreateCommunityModal from './create-community-modal'
 import SubSettingsModal from './sub-settings-modal'
 import ActionModal from './action-modal'
 import ExploreCommunities from './ExploreCommunities'
+import AdminDashboard from './AdminDashboard'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
 import { getToken } from './api'
@@ -291,6 +292,7 @@ export default function App() {
   const [editPost, setEditPost] = useState(null)
   const [showCreateSub,setShowCreateSub]=useState(false)
   const [isExploreView, setIsExploreView] = useState(false)
+  const [isAdminView, setIsAdminView] = useState(false)
   const [feedLoading, setFeedLoading] = useState(false)
   const [sortBy,setSortBy]=useState('new')
   const [sortDesc,setSortDesc]=useState(true)
@@ -390,6 +392,7 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
+      setIsAdminView(false)
     })
   }, [navigateTo])
 
@@ -399,6 +402,17 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(true)
+      setIsAdminView(false)
+    })
+  }, [navigateTo])
+
+  const navAdmin = useCallback(() => {
+    navigateTo('/admin', () => {
+      setSelectedSub(null)
+      setSelectedPost(null)
+      setProfileUser(null)
+      setIsExploreView(false)
+      setIsAdminView(true)
     })
   }, [navigateTo])
 
@@ -408,6 +422,7 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
+      setIsAdminView(false)
     })
   }, [navigateTo])
 
@@ -416,8 +431,19 @@ export default function App() {
       setSelectedPost(post)
       setProfileUser(null)
       setIsExploreView(false)
+      setIsAdminView(false)
     })
   }, [navigateTo])
+
+  const navOpenPostById = useCallback(async (postId) => {
+    try {
+      const r = await fetch(`${API}/posts/${postId}`)
+      if (r.ok) {
+        const d = await r.json()
+        if (d && !d.error) navPost(d)
+      }
+    } catch { /* Ignored */ }
+  }, [navPost])
 
   const navProfile = useCallback((username) => {
     navigateTo(`/u/${username}`, () => {
@@ -425,6 +451,7 @@ export default function App() {
       setSelectedSub(null)
       setSelectedPost(null)
       setIsExploreView(false)
+      setIsAdminView(false)
     })
   }, [navigateTo])
 
@@ -433,8 +460,18 @@ export default function App() {
     const path = window.location.pathname
     const hash = window.location.hash
 
+    if (path === '/admin' || hash === '#/admin') {
+      setIsAdminView(true)
+      setIsExploreView(false)
+      setSelectedSub(null)
+      setSelectedPost(null)
+      setProfileUser(null)
+      return
+    }
+
     if (path === '/explore' || hash === '#/explore') {
       setIsExploreView(true)
+      setIsAdminView(false)
       setSelectedSub(null)
       setSelectedPost(null)
       setProfileUser(null)
@@ -447,6 +484,7 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
+      setIsAdminView(false)
       return
     }
 
@@ -459,6 +497,7 @@ export default function App() {
           setSelectedSub(null)
           setProfileUser(null)
           setIsExploreView(false)
+          setIsAdminView(false)
         }
       }).catch(() => {})
       return
@@ -470,6 +509,7 @@ export default function App() {
       setSelectedSub(null)
       setSelectedPost(null)
       setIsExploreView(false)
+      setIsAdminView(false)
       return
     }
 
@@ -478,6 +518,7 @@ export default function App() {
       setSelectedPost(null)
       setProfileUser(null)
       setIsExploreView(false)
+      setIsAdminView(false)
     }
   }, [])
 
@@ -661,11 +702,15 @@ export default function App() {
                   }
                 </div>
                 <span>{user.username}</span>
+                {user.role === 'ADMIN' && <span className="nav-role-badge">ADMIN</span>}
                 <ChevronDown size={13}/>
               </button>
               <AnimatePresence>
                 {showUserMenu&&<motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }} className="user-dropdown" onMouseLeave={()=>setShowUserMenu(false)}>
-                  <button onClick={()=>{setProfileUser(user.username);setShowUserMenu(false)}}>My Profile</button>
+                  <button onClick={()=>{navProfile(user.username);setShowUserMenu(false)}}>My Profile</button>
+                  {user.role === 'ADMIN' && (
+                    <button onClick={()=>{navAdmin();setShowUserMenu(false)}} style={{color:'var(--primary)',fontWeight:700}}>Admin Dashboard</button>
+                  )}
                   <button onClick={()=>{logout();setShowUserMenu(false);toast('Logged out')}}>Log Out</button>
                 </motion.div>}
               </AnimatePresence>
@@ -686,8 +731,11 @@ export default function App() {
           {!leftCollapsed && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
-              <button className={`side-link ${!selectedSub && !profileUser && !isExploreView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
+              <button className={`side-link ${!selectedSub && !profileUser && !isExploreView && !isAdminView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
               <button className={`side-link ${isExploreView ? 'active' : ''}`} onClick={navExplore}><Compass size={16}/> Explore</button>
+              {user?.role === 'ADMIN' && (
+                <button className={`side-link ${isAdminView ? 'active' : ''}`} onClick={navAdmin}><Shield size={16}/> Admin Panel</button>
+              )}
               <div className="side-divider"/>
               <div className="side-label-row">
                 <p className="side-label">COMMUNITIES</p>
@@ -723,6 +771,16 @@ export default function App() {
                 onSelectSubreddit={navSubreddit}
                 onCreateSubClick={() => setShowCreateSub(true)}
                 user={user}
+              />
+            ) : isAdminView ? (
+              <AdminDashboard
+                key="admin"
+                user={user}
+                onBack={navHome}
+                onOpenPostById={navOpenPostById}
+                onOpenProfile={navProfile}
+                onOpenSubreddit={navSubreddit}
+                onDataChanged={fetchAll}
               />
             ) : selectedPost ? (
               <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile}/>

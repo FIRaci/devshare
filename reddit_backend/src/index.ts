@@ -9,6 +9,7 @@ import { authRoutes } from "./routes/auth";
 import { reportRoutes } from "./routes/reports";
 import { notificationRoutes } from "./routes/notifications";
 import { uploadRoutes } from "./routes/upload";
+import { adminRoutes } from "./routes/admin";
 import { db } from "./db";
 import { authGuard } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
@@ -23,7 +24,8 @@ const apiRouter = new Elysia({ prefix: "/api" })
   .use(commentRoutes)
   .use(reportRoutes)
   .use(notificationRoutes)
-  .use(uploadRoutes);
+  .use(uploadRoutes)
+  .use(adminRoutes);
 
 const app = new Elysia()
   .onRequest(({ request, set }) => {
@@ -60,6 +62,7 @@ const app = new Elysia()
   .use(reportRoutes)
   .use(notificationRoutes)
   .use(uploadRoutes)
+  .use(adminRoutes)
   .listen({ port: Number(process.env.PORT) || 3001, hostname: "0.0.0.0" });
 
 db.$connect().then(() => console.log("Database connected"));

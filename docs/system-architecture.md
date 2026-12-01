@@ -49,6 +49,7 @@ flowchart TD
 | [subreddits.ts](file:///d:/Test3/reddit_backend/src/routes/subreddits.ts) | `/subreddits` | `GET /`, `GET /:name`, `GET /:name/members`, `GET /:name/moderators`, `POST /` (tạo cộng đồng), `PATCH /:name`, `POST /:name/join`, `POST /:name/moderators`, `DELETE /:name` |
 | [notifications.ts](file:///d:/Test3/reddit_backend/src/routes/notifications.ts) | `/notifications` | `GET /` (danh sách thông báo), `POST /readAll` (đánh dấu đã đọc) |
 | [reports.ts](file:///d:/Test3/reddit_backend/src/routes/reports.ts) | `/reports` | `POST /` (báo cáo bài viết/bình luận vi phạm), `GET /` (Admin xem danh sách báo cáo) |
+| [admin.ts](file:///d:/Test3/reddit_backend/src/routes/admin.ts) | `/admin` | `GET /stats`, `GET/PATCH/DELETE /users`, `GET/PATCH/DELETE /reports`, `GET /subreddits` (chỉ `ADMIN`) |
 | [upload.ts](file:///d:/Test3/reddit_backend/src/routes/upload.ts) | `/upload` | `POST /upload` (tải tệp tối đa 50MB: `image/*`, `video/*`, `application/pdf`, `text/plain`), `GET /uploads/:filename` (kèm CSP sandbox headers) |
 
 ---
