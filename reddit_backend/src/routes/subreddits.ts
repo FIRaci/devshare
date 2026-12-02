@@ -1,5 +1,6 @@
 import { Elysia, t } from "elysia";
 import { db, getCached, setCache, invalidateCache } from "../db";
+import { normalizeTags, sanitizeCategory } from "../utils/tag-helper";
 
 export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
   .get("/", async () => {
@@ -91,14 +92,19 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
         where: { id: sub.id },
         data: {
           description: body.description !== undefined ? body.description : undefined,
+          category: body.category !== undefined ? sanitizeCategory(body.category) : undefined,
+          tags: body.tags !== undefined ? normalizeTags(body.tags) : undefined,
         },
       });
       invalidateCache("subs:");
+      invalidateCache("tags:");
       return updated;
     } catch { set.status = 500; return { error: "Failed to update community" }; }
   }, {
     body: t.Object({
       description: t.Optional(t.String({ maxLength: 500 })),
+      category: t.Optional(t.String()),
+      tags: t.Optional(t.Array(t.String())),
     })
   })
 
@@ -110,6 +116,8 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
         data: {
           name: body.name,
           description: body.description,
+          category: sanitizeCategory(body.category),
+          tags: normalizeTags(body.tags),
           creatorId: userId,
           moderators: { connect: { id: userId } }
         }
@@ -120,15 +128,18 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
       });
 
       invalidateCache("subs:");
+      invalidateCache("tags:");
       return subreddit;
-    } catch (e) {
+    } catch {
       set.status = 400;
       return { error: "Subreddit already exists or invalid" };
     }
   }, {
     body: t.Object({
       name: t.String({ minLength: 3, maxLength: 21 }),
-      description: t.Optional(t.String())
+      description: t.Optional(t.String()),
+      category: t.Optional(t.String()),
+      tags: t.Optional(t.Array(t.String())),
     })
   })
 

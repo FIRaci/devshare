@@ -125,8 +125,9 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
 
     const postIds = reports.filter((r) => r.type === "POST").map((r) => r.targetId);
     const commentIds = reports.filter((r) => r.type === "COMMENT").map((r) => r.targetId);
+    const subIds = reports.filter((r) => r.type === "SUBREDDIT").map((r) => r.targetId);
 
-    const [posts, comments] = await Promise.all([
+    const [posts, comments, subs] = await Promise.all([
       postIds.length
         ? db.post.findMany({
             where: { id: { in: postIds } },
@@ -134,6 +135,7 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
               id: true,
               title: true,
               content: true,
+              tags: true,
               author: { select: { username: true } },
               subreddit: { select: { name: true } },
             },
@@ -150,13 +152,35 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
             },
           })
         : [],
+      subIds.length
+        ? db.subreddit.findMany({
+            where: { id: { in: subIds } },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              category: true,
+              tags: true,
+              creator: { select: { username: true } },
+              _count: { select: { posts: true, subscribers: true } },
+            },
+          })
+        : [],
     ]);
 
     const postMap = new Map(posts.map((p) => [p.id, p]));
     const commentMap = new Map(comments.map((c) => [c.id, c]));
+    const subMap = new Map(subs.map((s) => [s.id, s]));
 
     return reports.map((r) => {
-      const target = r.type === "POST" ? postMap.get(r.targetId) || null : commentMap.get(r.targetId) || null;
+      const target =
+        r.type === "POST"
+          ? postMap.get(r.targetId) || null
+          : r.type === "COMMENT"
+          ? commentMap.get(r.targetId) || null
+          : r.type === "SUBREDDIT"
+          ? subMap.get(r.targetId) || null
+          : null;
       return { ...r, target, targetDeleted: !target };
     });
   })
@@ -173,15 +197,64 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
         return { error: "Report not found" };
       }
 
+      if (body.action === "CLEAR_TAGS") {
+        try {
+          if (report.type === "SUBREDDIT") {
+            const sub = await db.subreddit.update({
+              where: { id: report.targetId },
+              data: { tags: [] },
+            });
+            if (sub.creatorId && sub.creatorId !== userId) {
+              await db.notification.create({
+                data: {
+                  type: "MOD_ACTION",
+                  userId: sub.creatorId,
+                  actorId: userId,
+                  subredditId: sub.id,
+                  message: `Admin cleared tags on community d/${sub.name} due to a tag report`,
+                },
+              });
+            }
+          } else if (report.type === "POST") {
+            const p = await db.post.update({
+              where: { id: report.targetId },
+              data: { tags: [] },
+            });
+            if (p.authorId !== userId) {
+              await db.notification.create({
+                data: {
+                  type: "MOD_ACTION",
+                  userId: p.authorId,
+                  actorId: userId,
+                  postId: p.id,
+                  message: `Admin cleared tags on "${p.title.slice(0, 60)}" due to a tag report`,
+                },
+              });
+            }
+          }
+          invalidateCache("posts:");
+          invalidateCache("subs:");
+          invalidateCache("tags:");
+        } catch {
+          // Ignore if target deleted
+        }
+        await db.report.update({ where: { id }, data: { resolved: true } });
+        return { message: "Tags cleared and report resolved" };
+      }
+
       if (body.action === "DELETE_TARGET") {
         try {
           if (report.type === "POST") {
             await db.post.delete({ where: { id: report.targetId } });
           } else if (report.type === "COMMENT") {
             await db.comment.delete({ where: { id: report.targetId } });
+          } else if (report.type === "SUBREDDIT") {
+            await db.post.deleteMany({ where: { subredditId: report.targetId } });
+            await db.subreddit.delete({ where: { id: report.targetId } });
           }
           invalidateCache("posts:");
           invalidateCache("subs:");
+          invalidateCache("tags:");
         } catch {
           // Target may already be deleted; still mark report resolved
         }
@@ -195,7 +268,13 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
     },
     {
       body: t.Object({
-        action: t.Union([t.Literal("RESOLVE"), t.Literal("DISMISS"), t.Literal("DELETE_TARGET"), t.Literal("REOPEN")]),
+        action: t.Union([
+          t.Literal("RESOLVE"),
+          t.Literal("DISMISS"),
+          t.Literal("DELETE_TARGET"),
+          t.Literal("CLEAR_TAGS"),
+          t.Literal("REOPEN"),
+        ]),
       }),
     }
   )

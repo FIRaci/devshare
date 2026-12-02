@@ -3,26 +3,24 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import CommentComposer from './CommentComposer'
+import { ReportFormPanel } from './report-form-panel'
+import { REPORT_REASON_OPTIONS } from './report-reasons'
 import { getToken } from './api'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
 
-/**
- * Isolated Action Modal: handles REPORT, DELETE, DELETE_COMMENT, DELETE_SUB, NOTE, EDIT_COMMENT.
- * Completely isolates form input state and network actions to eliminate parent feed re-renders.
- */
 const ActionModal = React.memo(function ActionModal({
-  action, // { type, post }
+  action,
   onClose,
   onSuccess
 }) {
   const { type, post } = action || {}
   const [text, setText] = useState(type === 'EDIT_COMMENT' ? (post?.content || '') : '')
-  const [attachments, setAttachments] = useState(type === 'EDIT_COMMENT' ? (post?.attachments || []) : [])
+  const [attachments] = useState(type === 'EDIT_COMMENT' ? (post?.attachments || []) : [])
+  const [selectedReasons, setSelectedReasons] = useState([])
   const [submitting, setSubmitting] = useState(false)
 
-  // Escape key support
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose()
@@ -33,23 +31,25 @@ const ActionModal = React.memo(function ActionModal({
 
   if (!action || !type) return null
 
+  const isReportAction = type === 'REPORT' || type === 'REPORT_SUB' || type === 'REPORT_COMMENT'
+  const isDeleteAction = type.startsWith('DELETE')
+
   const getTitle = () => {
     switch (type) {
-      case 'REPORT':
-        return 'Report Post'
-      case 'DELETE':
-        return 'Confirm Post Deletion'
-      case 'DELETE_SUB':
-        return 'Delete Community'
-      case 'DELETE_COMMENT':
-        return 'Delete Comment'
-      case 'EDIT_COMMENT':
-        return 'Edit Comment'
-      case 'NOTE':
-        return 'Add Community Note'
-      default:
-        return 'Confirm Action'
+      case 'REPORT': return 'Report Post'
+      case 'REPORT_COMMENT': return 'Report Comment'
+      case 'REPORT_SUB': return `Report d/${post?.name || 'Community'}`
+      case 'DELETE': return 'Confirm Post Deletion'
+      case 'DELETE_SUB': return 'Delete Community'
+      case 'DELETE_COMMENT': return 'Delete Comment'
+      case 'EDIT_COMMENT': return 'Edit Comment'
+      case 'NOTE': return 'Add Community Note'
+      default: return 'Confirm Action'
     }
+  }
+
+  const toggleReasonId = (id) => {
+    setSelectedReasons(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
   }
 
   const handleExecute = async () => {
@@ -58,20 +58,35 @@ const ActionModal = React.memo(function ActionModal({
     setSubmitting(true)
 
     try {
-      if (type === 'REPORT') {
-        const cleanReason = text.trim()
-        if (!cleanReason) {
-          toast.error('Reason required', { id: tid })
+      if (isReportAction) {
+        const reasonLabels = selectedReasons
+          .map(id => REPORT_REASON_OPTIONS.find(o => o.id === id)?.label)
+          .filter(Boolean)
+        const extraNote = text.trim()
+        if (!reasonLabels.length && !extraNote) {
+          toast.error('Select at least one reason or enter details', { id: tid })
           setSubmitting(false)
           return
         }
-        await fetch(`${API}/reports`, {
+        const combinedReason = [
+          reasonLabels.join(' · '),
+          extraNote ? `Note: ${extraNote}` : ''
+        ].filter(Boolean).join(' — ')
+
+        const reportType = type === 'REPORT_SUB' ? 'SUBREDDIT' : type === 'REPORT_COMMENT' ? 'COMMENT' : 'POST'
+        const res = await fetch(`${API}/reports`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...bearer() },
-          body: JSON.stringify({ type: 'POST', targetId: post.id, reason: cleanReason })
+          body: JSON.stringify({
+            type: reportType,
+            targetId: post.id,
+            reasons: reasonLabels,
+            reason: combinedReason
+          })
         })
-        toast.success('Report sent!', { id: tid })
-        onSuccess?.({ type, post, reason: cleanReason })
+        if (!res.ok) throw new Error()
+        toast.success('Report submitted to Admins!', { id: tid })
+        onSuccess?.({ type, post, reason: combinedReason })
       } else if (type === 'DELETE') {
         await fetch(`${API}/posts/${post.id}`, { method: 'DELETE', headers: { ...bearer() } })
         toast.success('Post deleted', { id: tid })
@@ -128,8 +143,6 @@ const ActionModal = React.memo(function ActionModal({
     }
   }
 
-  const isDeleteAction = type.startsWith('DELETE')
-
   return (
     <motion.div
       className="modal-backdrop"
@@ -141,6 +154,7 @@ const ActionModal = React.memo(function ActionModal({
     >
       <motion.div
         className="modal"
+        style={{ maxWidth: isReportAction ? 540 : type === 'EDIT_COMMENT' ? 680 : 500 }}
         initial={{ scale: 0.96, opacity: 0, y: 6 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.96, opacity: 0, y: 6 }}
@@ -159,6 +173,14 @@ const ActionModal = React.memo(function ActionModal({
             <p style={{ margin: '8px 0 16px', color: 'var(--text-2)', lineHeight: 1.5 }}>
               Are you sure you want to permanently delete this? This action cannot be undone.
             </p>
+          ) : isReportAction ? (
+            <ReportFormPanel
+              targetLabel={type === 'REPORT_SUB' ? 'community' : type === 'REPORT_COMMENT' ? 'comment' : 'post'}
+              selectedIds={selectedReasons}
+              onToggleId={toggleReasonId}
+              note={text}
+              onNoteChange={setText}
+            />
           ) : type === 'EDIT_COMMENT' ? (
             <CommentComposer
               onSubmit={handleEditCommentSubmit}
@@ -171,7 +193,7 @@ const ActionModal = React.memo(function ActionModal({
           ) : (
             <textarea
               autoFocus
-              placeholder={type === 'REPORT' ? 'Reason for reporting...' : 'Enter your community note...'}
+              placeholder="Enter your community note..."
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={4}
@@ -179,8 +201,6 @@ const ActionModal = React.memo(function ActionModal({
               style={{ width: '100%', resize: 'vertical' }}
             />
           )}
-
-          {type !== 'EDIT_COMMENT' && null}
         </div>
 
         {type !== 'EDIT_COMMENT' && (
@@ -195,7 +215,7 @@ const ActionModal = React.memo(function ActionModal({
               disabled={submitting}
               onClick={handleExecute}
             >
-              {isDeleteAction ? 'Delete' : 'Submit'}
+              {isDeleteAction ? 'Delete' : isReportAction ? 'Submit Report' : 'Submit'}
             </button>
           </div>
         )}

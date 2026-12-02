@@ -3,20 +3,21 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getToken } from './api'
+import { COMMUNITY_CATEGORY_LIST } from './community-categories'
+import { PostTagInput } from './post-tag-input'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
 
-/**
- * Isolated modal component for creating a new community/subreddit.
- * State is isolated locally so keystrokes do NOT re-render the parent App.
- */
+const DEFAULT_TAG_SUGGESTIONS = ['react', 'typescript', 'backend', 'ai', 'devops', 'opensource']
+
 const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose, onSuccess }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [category, setCategory] = useState('general')
+  const [tags, setTags] = useState([])
   const [submitting, setSubmitting] = useState(false)
 
-  // Close on Escape key
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose()
@@ -34,13 +35,18 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
     }
     if (submitting) return
     setSubmitting(true)
-    const tId = toast.loading('Creating...')
+    const tId = toast.loading('Creating community...')
 
     try {
       const res = await fetch(`${API}/subreddits`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...bearer() },
-        body: JSON.stringify({ name: cleanName, description: description.trim() })
+        body: JSON.stringify({
+          name: cleanName,
+          description: description.trim(),
+          category,
+          tags
+        })
       })
       const data = await res.json()
       if (!res.ok) {
@@ -81,7 +87,7 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
           </button>
         </div>
         <form onSubmit={submitSub} className="modal-post-form">
-          <div className="modal-body">
+          <div className="modal-body" style={{ gap: 12 }}>
             <div className="prefix-input">
               <span>d/</span>
               <input
@@ -95,7 +101,21 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
                 autoFocus
               />
             </div>
-            <small className="input-hint">{name.length}/21</small>
+            <small className="input-hint">{name.length}/21 · Creates route /d/{name || 'community_name'}</small>
+
+            <label className="settings-field-label" style={{ marginBottom: 0 }}>
+              Category
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                style={{ marginTop: 4 }}
+              >
+                {COMMUNITY_CATEGORY_LIST.map(c => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </label>
+
             <textarea
               placeholder="Description (optional)"
               value={description}
@@ -103,13 +123,21 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
               rows={3}
               maxLength={300}
             />
+
+            <PostTagInput
+              tags={tags}
+              onChange={setTags}
+              suggestions={DEFAULT_TAG_SUGGESTIONS}
+              label="Community Tags (optional)"
+              placeholder="Type a topic tag (e.g. react, cloud) & Enter"
+            />
           </div>
           <div className="modal-footer">
             <button type="button" className="btn-outline" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-post" disabled={submitting}>
-              {submitting ? 'Creating...' : 'Create'}
+            <button type="submit" className="btn-post" disabled={submitting || name.trim().length < 3}>
+              {submitting ? 'Creating...' : 'Create Community'}
             </button>
           </div>
         </form>

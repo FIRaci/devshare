@@ -42,6 +42,8 @@ model Subreddit {
   id          String   @id @default(cuid())
   name        String   @unique
   description String?
+  category    String   @default("general")
+  tags        String[] @default([])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -57,6 +59,7 @@ model Post {
   id            String   @id @default(cuid())
   title         String
   content       String? // Rich markdown text
+  tags          String[] @default([])
   mediaUrl      String?  // Legacy single media
   mediaType     String?  // Legacy: "IMAGE", "VIDEO"
   attachments   Json?    // Array of { type: "IMAGE"|"VIDEO"|"FILE"|"LINK", url, name?, size?, linkPreview? }
@@ -131,9 +134,10 @@ model Vote {
 
 model Report {
   id        String   @id @default(cuid())
-  targetId  String // Post ID or Comment ID
-  type      String // "POST" or "COMMENT"
+  targetId  String // Post ID, Comment ID, or Subreddit ID
+  type      String // "POST", "COMMENT", or "SUBREDDIT"
   reason    String
+  reasons   String[] @default([])
   resolved  Boolean  @default(false)
   createdAt DateTime @default(now())
 
@@ -155,11 +159,15 @@ enum NotificationType {
   POST_IN_SUBREDDIT
   COMMENT_ON_POST
   REPLY_TO_COMMENT
+  POST_UPVOTED
+  NEW_REPORT
+  MOD_ACTION
 }
 
 model Notification {
   id        String           @id @default(cuid())
   type      NotificationType
+  message   String?
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
 

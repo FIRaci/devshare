@@ -13,6 +13,7 @@ import { adminRoutes } from "./routes/admin";
 import { db } from "./db";
 import { authGuard } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
+import { ensureDefaultSeed } from "./bootstrap-seed";
 
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomUUID();
 
@@ -65,7 +66,15 @@ const app = new Elysia()
   .use(adminRoutes)
   .listen({ port: Number(process.env.PORT) || 3001, hostname: "0.0.0.0" });
 
-db.$connect().then(() => console.log("Database connected"));
+db.$connect().then(async () => {
+  console.log("Database connected");
+  try {
+    await ensureDefaultSeed();
+    console.log("Default admin and starter seed verified");
+  } catch (err) {
+    console.error("Bootstrap seed failed:", err);
+  }
+});
 
 console.log(
   `DevShare API is running at ${app.server?.hostname}:${app.server?.port}`

@@ -5,6 +5,7 @@ import { FileText, Link as LinkIcon } from 'lucide-react'
 export const PostPreviewCard = React.memo(function PostPreviewCard({
   title = '',
   content = '',
+  tags = [],
   subredditName = '',
   authorName = 'you',
   attachments = []
@@ -23,6 +24,14 @@ export const PostPreviewCard = React.memo(function PostPreviewCard({
       <h1 className="post-preview-title">
         {title.trim() || 'Untitled Article Preview'}
       </h1>
+
+      {tags.length > 0 && (
+        <div className="post-tags-strip" style={{ marginBottom: 12 }}>
+          {tags.map(t => (
+            <span key={t} className="post-tag-pill">#{t}</span>
+          ))}
+        </div>
+      )}
 
       <div className="post-preview-body">
         {content ? (

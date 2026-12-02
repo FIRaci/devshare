@@ -17,7 +17,7 @@ services:
     region: oregon
     rootDir: reddit_backend
     buildCommand: bun install && bunx prisma generate
-    startCommand: bunx prisma db push && bun run src/seed.ts && bun run src/index.ts
+    startCommand: bunx prisma db push --accept-data-loss && bun run src/seed.ts && bun run src/index.ts
     envVars:
       - key: BUN_VERSION
         value: latest

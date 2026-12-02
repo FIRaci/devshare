@@ -22,6 +22,7 @@ export function loadArticleDraft(key) {
       title: typeof parsed.title === 'string' ? parsed.title : '',
       content: typeof parsed.content === 'string' ? parsed.content : '',
       subredditId: typeof parsed.subredditId === 'string' ? parsed.subredditId : '',
+      tags: Array.isArray(parsed.tags) ? parsed.tags : [],
       attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now()
     }
@@ -40,6 +41,7 @@ export function saveArticleDraft(key, data) {
       title: data.title || '',
       content: data.content || '',
       subredditId: data.subredditId || '',
+      tags: Array.isArray(data.tags) ? data.tags : [],
       attachments: Array.isArray(data.attachments) ? data.attachments : [],
       savedAt: Date.now()
     }
@@ -70,17 +72,16 @@ export function isArticleDirty(current, baseline) {
   if ((current.title || '') !== (baseline.title || '')) return true
   if ((current.content || '') !== (baseline.content || '')) return true
   if ((current.subredditId || '') !== (baseline.subredditId || '')) return true
+  if (JSON.stringify(current.tags || []) !== JSON.stringify(baseline.tags || [])) return true
   return JSON.stringify(current.attachments || []) !== JSON.stringify(baseline.attachments || [])
 }
 
-/**
- * Return true if draft carries meaningful user-authored content worth saving.
- */
 export function hasDraftContent(data) {
   if (!data) return false
   return Boolean(
     (data.title && data.title.trim()) ||
     (data.content && data.content.trim()) ||
+    (Array.isArray(data.tags) && data.tags.length > 0) ||
     (Array.isArray(data.attachments) && data.attachments.length > 0)
   )
 }

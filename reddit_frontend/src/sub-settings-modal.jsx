@@ -4,14 +4,15 @@ import { Settings as SettingsIcon, X, Edit3, Users, Shield, Crown } from 'lucide
 import toast from 'react-hot-toast'
 import UserAvatar from './UserAvatar'
 import { getToken } from './api'
+import { COMMUNITY_CATEGORY_LIST } from './community-categories'
+import { PostTagInput } from './post-tag-input'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
 
 /**
  * Isolated Subreddit Settings Modal.
- * Localizes tab switching, moderator adding/removal, and description edits
- * to completely eliminate parent feed/App re-renders.
+ * Localizes tab switching, moderator adding/removal, description, category & tags edits.
  */
 const SubSettingsModal = React.memo(function SubSettingsModal({
   subredditName,
@@ -22,6 +23,8 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
 }) {
   const [tab, setTab] = useState('info')
   const [desc, setDesc] = useState('')
+  const [category, setCategory] = useState('general')
+  const [tags, setTags] = useState([])
   const [members, setMembers] = useState([])
   const [saving, setSaving] = useState(false)
   const modAddRef = useRef(null)
@@ -43,8 +46,10 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
   }, [subredditName])
 
   useEffect(() => {
-    if (currentSub?.description) {
-      setDesc(currentSub.description)
+    if (currentSub) {
+      setDesc(currentSub.description || '')
+      setCategory(currentSub.category || 'general')
+      setTags(Array.isArray(currentSub.tags) ? currentSub.tags : [])
     }
     fetchMembers()
   }, [currentSub, fetchMembers])
@@ -65,7 +70,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       const r = await fetch(`${API}/subreddits/${subredditName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...bearer() },
-        body: JSON.stringify({ description: desc })
+        body: JSON.stringify({ description: desc, category, tags })
       })
       if (r.ok) {
         toast.success('Saved!', { id: tid })
@@ -175,14 +180,31 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
           <div className="settings-pane">
             {tab === 'info' && (
               <div className="settings-pane-inner">
-                <div className="settings-pane-scroll">
-                  <label className="settings-field-label">Description</label>
-                  <textarea
-                    value={desc}
-                    onChange={(e) => setDesc(e.target.value)}
-                    rows={4}
-                    maxLength={500}
-                    placeholder="Describe your community rules, mission, and topics..."
+                <div className="settings-pane-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div>
+                    <label className="settings-field-label">Category</label>
+                    <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                      {COMMUNITY_CATEGORY_LIST.map((c) => (
+                        <option key={c.id} value={c.id}>{c.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="settings-field-label">Description</label>
+                    <textarea
+                      value={desc}
+                      onChange={(e) => setDesc(e.target.value)}
+                      rows={4}
+                      maxLength={500}
+                      placeholder="Describe your community rules, mission, and topics..."
+                    />
+                  </div>
+                  <PostTagInput
+                    tags={tags}
+                    onChange={setTags}
+                    suggestions={['react', 'typescript', 'backend', 'ai', 'devops', 'opensource']}
+                    label="Community Tags"
+                    placeholder="Add tag & press Enter..."
                   />
                 </div>
                 <div className="modal-footer">

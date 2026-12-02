@@ -10,12 +10,16 @@ import { PostModalHeader } from './post-modal-header'
 import { PostModalFooter } from './post-modal-footer'
 import { PostModalCommunityPrompt } from './post-modal-community-prompt'
 import { PostMetaSelectors } from './post-meta-selectors'
+import { PostTagInput } from './post-tag-input'
 import { UnsavedDraftDialog } from './unsaved-draft-dialog'
 import { useCreatePostForm } from './use-create-post-form'
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
 const CreatePostModal = React.memo(function CreatePostModal({
   subreddits = [],
   joinedSubs = new Set(),
+  lockedSubreddit = null,
   user,
   onClose,
   onSuccess,
@@ -25,6 +29,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
   const [viewMode, setViewMode] = useState('editor')
   const [showCodeModal, setShowCodeModal] = useState(false)
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false)
+  const [tagSuggestions, setTagSuggestions] = useState(['react', 'typescript', 'nodejs', 'docker', 'bun', 'postgres'])
 
   const {
     isEdit,
@@ -44,7 +49,18 @@ const CreatePostModal = React.memo(function CreatePostModal({
     uploadFile,
     handleInsertCodeSnippet,
     submit
-  } = useCreatePostForm({ initialPost, userId: user?.id, onSuccess, onClose })
+  } = useCreatePostForm({ initialPost, lockedSubreddit, userId: user?.id, onSuccess, onClose })
+
+  useEffect(() => {
+    fetch(`${API}/posts/tags`)
+      .then(r => (r.ok ? r.json() : []))
+      .then(list => {
+        if (Array.isArray(list) && list.length) {
+          setTagSuggestions(list.slice(0, 12).map(x => x.tag))
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const handleRequestClose = useCallback(() => {
     if (isDirty) {
@@ -57,18 +73,13 @@ const CreatePostModal = React.memo(function CreatePostModal({
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prevOverflow
-    }
+    return () => { document.body.style.overflow = prevOverflow }
   }, [])
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
-      if (showUnsavedConfirm) {
-        setShowUnsavedConfirm(false)
-        return
-      }
+      if (showUnsavedConfirm) { setShowUnsavedConfirm(false); return }
       handleRequestClose()
     }
     window.addEventListener('keydown', onKeyDown)
@@ -86,11 +97,13 @@ const CreatePostModal = React.memo(function CreatePostModal({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [isDirty, saveDraftNow])
 
-  const availableSubreddits = useMemo(() => {
-    return subreddits.filter(s => joinedSubs.has(s.name))
-  }, [subreddits, joinedSubs])
+  const availableSubreddits = useMemo(
+    () => subreddits.filter(s => joinedSubs.has(s.name)),
+    [subreddits, joinedSubs]
+  )
 
-  const currentSub = availableSubreddits.find(s => s.id === newPost.subredditId)
+  const currentSub = lockedSubreddit || availableSubreddits.find(s => s.id === newPost.subredditId)
+  const canRenderForm = Boolean(lockedSubreddit) || availableSubreddits.length > 0
 
   const renderEditorWorkspace = () => (
     <>
@@ -137,11 +150,8 @@ const CreatePostModal = React.memo(function CreatePostModal({
           onClose={handleRequestClose}
         />
 
-        {availableSubreddits.length === 0 ? (
-          <PostModalCommunityPrompt
-            onClose={handleRequestClose}
-            onExploreRedirect={onExploreRedirect}
-          />
+        {!canRenderForm ? (
+          <PostModalCommunityPrompt onClose={handleRequestClose} onExploreRedirect={onExploreRedirect} />
         ) : (
           <form onSubmit={submit} className="modal-post-form">
             <div className="modal-body modal-scroll-area">
@@ -154,10 +164,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                   <button
                     type="button"
                     className="draft-discard-btn"
-                    onClick={() => {
-                      discardDraft()
-                      toast.success('Draft discarded')
-                    }}
+                    onClick={() => { discardDraft(); toast.success('Draft discarded') }}
                   >
                     <RotateCcw size={12} /> Start Fresh
                   </button>
@@ -169,6 +176,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 subredditId={newPost.subredditId}
                 onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
                 currentSub={currentSub}
+                lockedSubreddit={!isEdit ? lockedSubreddit : null}
               />
 
               <div className="blog-title-group">
@@ -184,15 +192,22 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 <span className="blog-title-counter">{newPost.title.length}/300</span>
               </div>
 
+              <PostTagInput
+                tags={newPost.tags}
+                onChange={tags => setNewPost(p => ({ ...p, tags }))}
+                suggestions={tagSuggestions}
+                label="Article Tags (optional)"
+                placeholder="Add up to 6 tags (e.g. react, backend)..."
+              />
+
               {viewMode === 'split' ? (
                 <div className="post-split-layout">
-                  <div className="post-split-col post-split-editor-col">
-                    {renderEditorWorkspace()}
-                  </div>
+                  <div className="post-split-col post-split-editor-col">{renderEditorWorkspace()}</div>
                   <div className="post-split-col post-split-preview-col">
                     <PostPreviewCard
                       title={newPost.title}
                       content={newPost.content}
+                      tags={newPost.tags}
                       subredditName={currentSub?.name || ''}
                       authorName={user?.username || 'you'}
                       attachments={attachments}
@@ -203,6 +218,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 <PostPreviewCard
                   title={newPost.title}
                   content={newPost.content}
+                  tags={newPost.tags}
                   subredditName={currentSub?.name || ''}
                   authorName={user?.username || 'you'}
                   attachments={attachments}
@@ -219,7 +235,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
               isDirty={isDirty}
               lastSavedAt={lastSavedAt}
               submitting={submitting}
-              disabled={!newPost.title.trim() || !newPost.subredditId}
+              disabled={!newPost.title.trim() || !(lockedSubreddit?.id || newPost.subredditId)}
               onClose={handleRequestClose}
             />
           </form>

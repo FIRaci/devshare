@@ -1,11 +1,25 @@
 import React from 'react'
+import { Lock } from 'lucide-react'
 
 export function PostMetaSelectors({
   availableSubreddits = [],
   subredditId = '',
   onSubredditChange,
-  currentSub
+  currentSub,
+  lockedSubreddit = null
 }) {
+  if (lockedSubreddit) {
+    return (
+      <div className="blog-meta-select-bar">
+        <span className="blog-picker-label">Publishing to:</span>
+        <span className="blog-community-badge locked">
+          <Lock size={12} /> d/{lockedSubreddit.name}
+        </span>
+        <span className="blog-locked-hint">Posting in current community</span>
+      </div>
+    )
+  }
+
   return (
     <div className="blog-meta-select-bar">
       <label className="blog-community-picker">

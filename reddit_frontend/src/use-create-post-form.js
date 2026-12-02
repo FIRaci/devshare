@@ -28,35 +28,42 @@ function getInitialAttachments(post) {
   return []
 }
 
-function buildBaseline(post) {
+function buildBaseline(post, lockedSubId = '') {
   return {
     title: post?.title || '',
     content: post?.content || '',
-    subredditId: post?.subredditId || post?.subreddit?.id || '',
+    tags: Array.isArray(post?.tags) ? post.tags : [],
+    subredditId: post?.subredditId || post?.subreddit?.id || lockedSubId || '',
     attachments: getInitialAttachments(post)
   }
 }
 
-export function useCreatePostForm({ initialPost = null, userId = null, onSuccess, onClose }) {
+export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, userId = null, onSuccess, onClose }) {
   const isEdit = Boolean(initialPost)
+  const lockedSubId = !isEdit && lockedSubreddit?.id ? lockedSubreddit.id : ''
   const draftKey = getDraftStorageKey(userId, initialPost?.id || null)
-  const baseline = useMemo(() => buildBaseline(initialPost), [initialPost])
+  const baseline = useMemo(() => buildBaseline(initialPost, lockedSubId), [initialPost, lockedSubId])
 
   const initialHydration = useMemo(() => {
     const saved = loadArticleDraft(draftKey)
     if (saved && hasDraftContent(saved) && isArticleDirty(saved, baseline)) {
       return {
-        post: { title: saved.title, content: saved.content, subredditId: saved.subredditId || baseline.subredditId },
+        post: {
+          title: saved.title,
+          content: saved.content,
+          tags: Array.isArray(saved.tags) ? saved.tags : [],
+          subredditId: lockedSubId || saved.subredditId || baseline.subredditId
+        },
         attachments: saved.attachments.length ? saved.attachments : baseline.attachments,
         restoredAt: saved.savedAt
       }
     }
     return {
-      post: { title: baseline.title, content: baseline.content, subredditId: baseline.subredditId },
+      post: { title: baseline.title, content: baseline.content, tags: baseline.tags, subredditId: baseline.subredditId },
       attachments: baseline.attachments,
       restoredAt: null
     }
-  }, [draftKey, baseline])
+  }, [draftKey, baseline, lockedSubId])
 
   const [newPost, setNewPost] = useState(() => initialHydration.post)
   const [attachments, setAttachments] = useState(() => initialHydration.attachments)
@@ -80,9 +87,10 @@ export function useCreatePostForm({ initialPost = null, userId = null, onSuccess
   const currentSnapshot = useMemo(() => ({
     title: newPost.title,
     content: newPost.content,
-    subredditId: newPost.subredditId,
+    tags: newPost.tags,
+    subredditId: lockedSubId || newPost.subredditId,
     attachments
-  }), [newPost.title, newPost.content, newPost.subredditId, attachments])
+  }), [newPost.title, newPost.content, newPost.tags, newPost.subredditId, lockedSubId, attachments])
 
   const isDirty = useMemo(
     () => isArticleDirty(currentSnapshot, baseline),
@@ -110,7 +118,7 @@ export function useCreatePostForm({ initialPost = null, userId = null, onSuccess
 
   const discardDraft = useCallback(() => {
     clearArticleDraft(draftKey)
-    setNewPost({ title: baseline.title, content: baseline.content, subredditId: baseline.subredditId })
+    setNewPost({ title: baseline.title, content: baseline.content, tags: baseline.tags, subredditId: baseline.subredditId })
     setAttachments(baseline.attachments)
     setAttachmentsTouched(false)
     setRestoredDraftAt(null)
@@ -152,14 +160,16 @@ export function useCreatePostForm({ initialPost = null, userId = null, onSuccess
 
   const submit = async (e) => {
     e.preventDefault()
-    if (!newPost.title.trim() || !newPost.subredditId) return
+    const targetSubId = lockedSubId || newPost.subredditId
+    if (!newPost.title.trim() || !targetSubId) return
     setSubmitting(true)
     const tId = toast.loading(isEdit ? 'Saving changes...' : 'Publishing article...')
     try {
       const payload = {
         title: newPost.title,
         content: newPost.content,
-        subredditId: newPost.subredditId,
+        tags: Array.isArray(newPost.tags) ? newPost.tags : [],
+        subredditId: targetSubId,
         ...(isEdit
           ? { ...(attachmentsTouched ? { attachments } : {}) }
           : { attachments: attachments.length ? attachments : undefined }

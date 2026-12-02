@@ -104,6 +104,7 @@ export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenPro
           onReportAction={handleReportAction}
           onDeleteReport={handleDeleteReport}
           onOpenPostById={onOpenPostById}
+          onOpenSubreddit={onOpenSubreddit}
         />
       )}
 

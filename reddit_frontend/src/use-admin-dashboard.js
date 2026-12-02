@@ -49,7 +49,13 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
   }, [fetchAllAdminData])
 
   const handleReportAction = async (reportId, action) => {
-    const tid = toast.loading(action === 'DELETE_TARGET' ? 'Removing content...' : 'Updating report...')
+    const tid = toast.loading(
+      action === 'DELETE_TARGET'
+        ? 'Removing target...'
+        : action === 'CLEAR_TAGS'
+          ? 'Clearing tags...'
+          : 'Updating report...'
+    )
     try {
       const res = await fetch(`${API}/admin/reports/${reportId}`, {
         method: 'PATCH',
@@ -59,11 +65,17 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Action failed')
       toast.success(
-        action === 'DELETE_TARGET' ? 'Content deleted & report resolved!' : action === 'REOPEN' ? 'Report reopened' : 'Report resolved',
+        action === 'DELETE_TARGET'
+          ? 'Target removed & report resolved!'
+          : action === 'CLEAR_TAGS'
+            ? 'Spam tags cleared & report resolved!'
+            : action === 'REOPEN'
+              ? 'Report reopened'
+              : 'Report resolved',
         { id: tid }
       )
       await fetchAllAdminData()
-      if (action === 'DELETE_TARGET') onDataChanged?.()
+      if (action === 'DELETE_TARGET' || action === 'CLEAR_TAGS') onDataChanged?.()
     } catch (e) {
       toast.error(e.message || 'Action failed', { id: tid })
     }

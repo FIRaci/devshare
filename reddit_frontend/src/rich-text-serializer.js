@@ -123,6 +123,13 @@ export function domToRichMarkdown(root) {
 
     const tag = node.nodeName.toUpperCase()
     if (tag === 'HR') { flushInline(); blocks.push('---'); continue }
+    if (tag === 'PRE') {
+      flushInline()
+      const lang = (node.getAttribute?.('data-lang') || 'text').trim() || 'text'
+      const codeText = sanitizeText(node.textContent || '').replace(/\r\n/g, '\n').trimEnd()
+      if (codeText) blocks.push(`\`\`\`${lang}\n${codeText}\n\`\`\``)
+      continue
+    }
     if (tag === 'UL' || tag === 'OL') {
       flushInline()
       const items = []
@@ -197,6 +204,19 @@ export function richMarkdownToHtml(markdown = '') {
   while (i < lines.length) {
     let line = lines[i]
     if (!line.trim()) { i++; continue }
+
+    if (line.trimStart().startsWith('```')) {
+      const lang = escapeHtml(line.trimStart().slice(3).trim() || 'text')
+      const codeLines = []
+      i++
+      while (i < lines.length && !lines[i].trimStart().startsWith('```')) {
+        codeLines.push(escapeHtml(lines[i]))
+        i++
+      }
+      out.push(`<pre class="rich-code-fence" data-lang="${lang}"><code>${codeLines.join('\n')}</code></pre>`)
+      i++
+      continue
+    }
 
     let alignAttr = ''
     const alignMatch = line.match(/^\[align=(left|center|right)\]([\s\S]*)\[\/align\]$/)

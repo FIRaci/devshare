@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
 import MediaRenderer from './MediaRenderer'
 import MarkdownRenderer from './MarkdownRenderer'
+import { FeedPostContent } from './feed-post-content'
+import { TagsDirectoryPage } from './tags-directory-page'
 import CreatePostModal from './CreatePostModal'
 import CreateCommunityModal from './create-community-modal'
 import SubSettingsModal from './sub-settings-modal'
@@ -15,6 +17,7 @@ import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
+import { getCategoryLabel } from './community-categories'
 import { getToken } from './api'
 import './App.css'
 
@@ -87,6 +90,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
         <MediaRenderer post={comment} />
         <div className="comment-actions">
           <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
+          <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
           {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
             <>
               {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
@@ -106,7 +110,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
 })
 
 // ── PostCard ─────────────────────────────────────────────────────────────────
-const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick }) {
+const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post, setPost] = useState(init)
   useEffect(() => { setPost(init) }, [init])
@@ -147,7 +151,16 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
       <div className="post-body" onClick={onClick}>
         <div className="post-meta"><span className="sub-badge">d/{post.subreddit?.name}</span><span className="meta-dot">·</span><span className="meta-user" style={{display:'inline-flex',alignItems:'center',gap:4}} onClick={e=>{e.stopPropagation(); onUserClick?.(post.author?.username)}}><UserAvatar user={post.author} size={16} />u/{post.author?.username}</span><span className="meta-dot">·</span><span className="meta-text">{timeAgo(post.createdAt)}</span></div>
         <h3 className="post-title">{post.title}</h3>
-        {post.content&&<p className="post-excerpt">{post.content}</p>}
+        {Array.isArray(post.tags) && post.tags.length > 0 && (
+          <div className="post-tags-strip" onClick={e => e.stopPropagation()}>
+            {post.tags.map(t => (
+              <button key={t} type="button" className="post-tag-pill clickable" onClick={() => onTagClick?.(t)}>
+                #{t}
+              </button>
+            ))}
+          </div>
+        )}
+        {post.content && <FeedPostContent content={post.content} onReadMore={onClick} />}
         <MediaRenderer post={post} isFeed={true} />
         {post.communityNote && (
           <div className="community-note">
@@ -172,7 +185,7 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 })
 
 // ── PostDetail ────────────────────────────────────────────────────────────────
-function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick }) {
+function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
@@ -205,7 +218,16 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick }
         <VoteButtons votes={post.votes} onVote={handleVote} onAuthRequired={onAuthRequired}/>
         <div className="post-body">
           <div className="post-meta"><span className="sub-badge">d/{post.subreddit?.name}</span><span className="meta-dot">·</span><span className="meta-user" style={{display:'inline-flex',alignItems:'center',gap:4}} onClick={e=>{e.stopPropagation(); onUserClick?.(post.author?.username)}}><UserAvatar user={post.author} size={16} />u/{post.author?.username}</span><span className="meta-dot">·</span><span className="meta-text">{timeAgo(post.createdAt)}</span></div>
-          <h1 className="post-title" style={{fontSize:24,margin:'0 0 16px 0',color:'var(--text)',lineHeight:1.3}}>{post.title}</h1>
+          <h1 className="post-title" style={{fontSize:24,margin:'0 0 12px 0',color:'var(--text)',lineHeight:1.3}}>{post.title}</h1>
+          {Array.isArray(post.tags) && post.tags.length > 0 && (
+            <div className="post-tags-strip" style={{ marginBottom: 14 }}>
+              {post.tags.map(t => (
+                <button key={t} type="button" className="post-tag-pill clickable" onClick={() => onTagClick?.(t)}>
+                  #{t}
+                </button>
+              ))}
+            </div>
+          )}
           {post.content && <div style={{marginBottom:16}}><MarkdownRenderer content={post.content} /></div>}
           
           <MediaRenderer post={post} />
@@ -291,6 +313,8 @@ export default function App() {
   const [showCreatePost,setShowCreatePost]=useState(false)
   const [editPost, setEditPost] = useState(null)
   const [showCreateSub,setShowCreateSub]=useState(false)
+  const [selectedTag, setSelectedTag] = useState(null)
+  const [isTagsView, setIsTagsView] = useState(false)
   const [isExploreView, setIsExploreView] = useState(false)
   const [isAdminView, setIsAdminView] = useState(false)
   const [feedLoading, setFeedLoading] = useState(false)
@@ -320,8 +344,16 @@ export default function App() {
     Promise.resolve().then(() => {
       if (active) fetchNotifs()
     })
-    return () => { active = false }
-  }, [fetchNotifs])
+    if (!user) return () => { active = false }
+    const timer = setInterval(() => { if (active) fetchNotifs() }, 20000)
+    const onFocus = () => { if (active) fetchNotifs() }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [fetchNotifs, user])
 
   const fetchPosts = useCallback(async (showLoader = false) => {
     if (showLoader) setFeedLoading(true)
@@ -332,12 +364,13 @@ export default function App() {
       params.set('order', order)
       if (deferredSearch.trim()) params.set('q', deferredSearch.trim())
       if (selectedSub) params.set('subreddit', selectedSub)
+      if (selectedTag) params.set('tag', selectedTag)
 
       const res = await fetch(`${API}/posts?${params.toString()}`)
       if (res.ok) {
         const data = await res.json()
         setPosts(data)
-        if (!selectedSub && !deferredSearch.trim() && sortBy === 'new' && sortDesc) {
+        if (!selectedSub && !selectedTag && !deferredSearch.trim() && sortBy === 'new' && sortDesc) {
           sessionStorage.setItem('ds:posts', JSON.stringify(data))
         }
       }
@@ -347,7 +380,7 @@ export default function App() {
       setFeedLoading(false)
       setLoading(false)
     }
-  }, [selectedSub, sortBy, sortDesc, deferredSearch])
+  }, [selectedSub, selectedTag, sortBy, sortDesc, deferredSearch])
 
   const fetchAll = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true)
@@ -389,8 +422,10 @@ export default function App() {
   const navHome = useCallback(() => {
     navigateTo('/', () => {
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
     })
@@ -399,9 +434,35 @@ export default function App() {
   const navExplore = useCallback(() => {
     navigateTo('/explore', () => {
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(true)
+      setIsAdminView(false)
+    })
+  }, [navigateTo])
+
+  const navTags = useCallback(() => {
+    navigateTo('/tags', () => {
+      setSelectedSub(null)
+      setSelectedTag(null)
+      setSelectedPost(null)
+      setProfileUser(null)
+      setIsTagsView(true)
+      setIsExploreView(false)
+      setIsAdminView(false)
+    })
+  }, [navigateTo])
+
+  const navTag = useCallback((tag) => {
+    navigateTo(`/tag/${encodeURIComponent(tag)}`, () => {
+      setSelectedTag(tag)
+      setSelectedSub(null)
+      setSelectedPost(null)
+      setProfileUser(null)
+      setIsTagsView(false)
+      setIsExploreView(false)
       setIsAdminView(false)
     })
   }, [navigateTo])
@@ -409,8 +470,10 @@ export default function App() {
   const navAdmin = useCallback(() => {
     navigateTo('/admin', () => {
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(true)
     })
@@ -419,8 +482,10 @@ export default function App() {
   const navSubreddit = useCallback((subName) => {
     navigateTo(`/d/${subName}`, () => {
       setSelectedSub(subName)
+      setSelectedTag(null)
       setSelectedPost(null)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
     })
@@ -430,6 +495,7 @@ export default function App() {
     navigateTo(`/p/${post.id}`, () => {
       setSelectedPost(post)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
     })
@@ -449,7 +515,9 @@ export default function App() {
     navigateTo(`/u/${username}`, () => {
       setProfileUser(username)
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
     })
@@ -461,30 +529,31 @@ export default function App() {
     const hash = window.location.hash
 
     if (path === '/admin' || hash === '#/admin') {
-      setIsAdminView(true)
-      setIsExploreView(false)
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
+      setIsAdminView(true); setIsExploreView(false); setIsTagsView(false)
+      setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
-
     if (path === '/explore' || hash === '#/explore') {
-      setIsExploreView(true)
-      setIsAdminView(false)
-      setSelectedSub(null)
-      setSelectedPost(null)
-      setProfileUser(null)
+      setIsExploreView(true); setIsAdminView(false); setIsTagsView(false)
+      setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
-
+    if (path === '/tags' || hash === '#/tags') {
+      setIsTagsView(true); setIsExploreView(false); setIsAdminView(false)
+      setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
+      return
+    }
+    const tagMatch = path.match(/^\/tag\/([^/]+)/) || hash.match(/^#\/tag\/([^/]+)/)
+    if (tagMatch) {
+      setSelectedTag(decodeURIComponent(tagMatch[1]))
+      setSelectedSub(null); setSelectedPost(null); setProfileUser(null)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
+      return
+    }
     const dMatch = path.match(/^\/d\/([^/]+)/) || hash.match(/^#\/d\/([^/]+)/)
     if (dMatch) {
-      setSelectedSub(dMatch[1])
-      setSelectedPost(null)
-      setProfileUser(null)
-      setIsExploreView(false)
-      setIsAdminView(false)
+      setSelectedSub(dMatch[1]); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
       return
     }
 
@@ -566,9 +635,21 @@ export default function App() {
 
   const displayPosts = posts
 
+  const selectedSubObj = useMemo(
+    () => (selectedSub ? subreddits.find(s => s.name === selectedSub) || null : null),
+    [subreddits, selectedSub]
+  )
+
   const handleOpenCreatePost = () => {
     if (!user) {
       setShowAuth(true)
+      return
+    }
+    if (selectedSub) {
+      if (!joinedSubs.has(selectedSub)) {
+        toggleJoin(selectedSub)
+      }
+      setShowCreatePost(true)
       return
     }
     if (joinedSubs.size === 0) {
@@ -635,7 +716,7 @@ export default function App() {
         </div>
         <div className="search-wrap">
           <Search size={14} className="s-icon"/>
-          <input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search posts…"/>
+          <input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search posts or #tags…"/>
           {searchQuery&&<button className="s-clear" onClick={()=>setSearchQuery('')}><X size={12}/></button>}
         </div>
         <div className="nav-actions">
@@ -657,32 +738,55 @@ export default function App() {
                   </div>
                   <div className="notif-body">
                     {notifications.length === 0 ? <p className="notif-empty">No new notifications</p> : 
-                      notifications.map(n => (
-                        <div key={n.id} className={`notif-item ${!n.isRead?'unread':''}`}
-                          onClick={() => {
-                            if (n.postId) {
-                              // Fetch the post and navigate to it
-                              fetch(`${API}/posts/${n.postId}`).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
-                              setShowNotifs(false)
-                            }
-                          }}
-                          style={{ cursor: n.postId ? 'pointer' : 'default' }}>
-                          <div className="notif-actor-avatar" style={{
-                            width: 24, height: 24, borderRadius: '50%', flexShrink: 0, overflow: 'hidden',
-                            background: n.actor?.avatarUrl ? 'transparent' : (n.actor?.avatarColor ?? 'var(--primary)'),
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 10, color: 'white', fontWeight: 700
-                          }}>
-                            {n.actor?.avatarUrl
-                              ? <img src={n.actor.avatarUrl} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-                              : n.actor?.username?.[0]?.toUpperCase()}
+                      notifications.map(n => {
+                        const actorName = n.actor?.username ? `u/${n.actor.username}` : 'System'
+                        const label = n.type === 'POST_IN_SUBREDDIT'
+                          ? `${actorName} posted in ${n.subredditName ? `d/${n.subredditName}` : 'a community you follow'}`
+                          : n.type === 'COMMENT_ON_POST'
+                            ? `${actorName} commented on your post`
+                            : n.type === 'REPLY_TO_COMMENT'
+                              ? `${actorName} replied to your comment`
+                              : n.type === 'POST_UPVOTED'
+                                ? `${actorName} upvoted "${n.message || 'your post'}"`
+                                : n.type === 'NEW_REPORT'
+                                  ? (n.message || `${actorName} submitted a new report`)
+                                  : (n.message || 'Moderation update on your content')
+                        const isClickable = Boolean(n.postId || n.subredditName || n.type === 'NEW_REPORT')
+                        return (
+                          <div key={n.id} className={`notif-item ${!n.isRead?'unread':''}`}
+                            onClick={() => {
+                              if (!n.isRead) {
+                                fetch(`${API}/notifications/${n.id}/read`, { method: 'POST', headers: { ...bearer() } })
+                                  .then(() => setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x)))
+                                  .catch(() => {})
+                              }
+                              if (n.type === 'NEW_REPORT' && user?.role === 'ADMIN') {
+                                navAdmin()
+                                setShowNotifs(false)
+                              } else if (n.postId) {
+                                fetch(`${API}/posts/${n.postId}`).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
+                                setShowNotifs(false)
+                              } else if (n.subredditName) {
+                                navSubreddit(n.subredditName)
+                                setShowNotifs(false)
+                              }
+                            }}
+                            style={{ cursor: isClickable ? 'pointer' : 'default' }}>
+                            <div className="notif-actor-avatar" style={{
+                              width: 24, height: 24, borderRadius: '50%', flexShrink: 0, overflow: 'hidden',
+                              background: n.actor?.avatarUrl ? 'transparent' : (n.actor?.avatarColor ?? 'var(--primary)'),
+                              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                              fontSize: 10, color: 'white', fontWeight: 700
+                            }}>
+                              {n.actor?.avatarUrl
+                                ? <img src={n.actor.avatarUrl} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
+                                : (n.actor?.username?.[0]?.toUpperCase() || '!')}
+                            </div>
+                            <div className="notif-text">{label}</div>
+                            <span className="notif-time">{timeAgo(n.createdAt)}</span>
                           </div>
-                          <div className="notif-text">
-                            {n.type === 'POST_IN_SUBREDDIT' ? `u/${n.actor?.username} posted in a community you follow` : n.type === 'COMMENT_ON_POST' ? `u/${n.actor?.username} commented on your post` : `u/${n.actor?.username} replied to your comment`}
-                          </div>
-                          <span className="notif-time">{timeAgo(n.createdAt)}</span>
-                        </div>
-                      ))
+                        )
+                      })
                     }
                   </div>
                 </motion.div>
@@ -731,8 +835,9 @@ export default function App() {
           {!leftCollapsed && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
-              <button className={`side-link ${!selectedSub && !profileUser && !isExploreView && !isAdminView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
+              <button className={`side-link ${!selectedSub && !selectedTag && !profileUser && !isExploreView && !isTagsView && !isAdminView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
               <button className={`side-link ${isExploreView ? 'active' : ''}`} onClick={navExplore}><Compass size={16}/> Explore</button>
+              <button className={`side-link ${isTagsView || selectedTag ? 'active' : ''}`} onClick={navTags}><Hash size={16}/> Tags</button>
               {user?.role === 'ADMIN' && (
                 <button className={`side-link ${isAdminView ? 'active' : ''}`} onClick={navAdmin}><Shield size={16}/> Admin Panel</button>
               )}
@@ -770,7 +875,15 @@ export default function App() {
                 onJoinToggle={toggleJoin}
                 onSelectSubreddit={navSubreddit}
                 onCreateSubClick={() => setShowCreateSub(true)}
-                user={user}
+                onReportCommunity={(sub) => {
+                  if (!user) { setShowAuth(true); return }
+                  setActionModal({ type: 'REPORT_SUB', post: sub })
+                }}
+              />
+            ) : isTagsView ? (
+              <TagsDirectoryPage
+                key="tags-dir"
+                onSelectTag={navTag}
               />
             ) : isAdminView ? (
               <AdminDashboard
@@ -783,16 +896,40 @@ export default function App() {
                 onDataChanged={fetchAll}
               />
             ) : selectedPost ? (
-              <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile}/>
+              <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
             ) : (
               <motion.div key="feed" initial={{opacity:0}} animate={{opacity:1}}>
                 <div className="feed-header">
-                  <h2>{selectedSub?`d/${selectedSub}`:'Home'}</h2>
-                  {selectedSub && (user?.role === 'ADMIN' || subreddits.find(s=>s.name===selectedSub)?.creator?.id === user?.id) && (
-                    <>
-                      <button className="action-btn" onClick={() => setShowSubSettings(true)} style={{color:'var(--text-2)', marginLeft:'auto', display:'flex', alignItems:'center', gap:'4px', background:'transparent', border:'none', cursor:'pointer', fontSize:'13px'}}><SettingsIcon size={14}/> Settings</button>
-                      <button className="action-btn" onClick={() => setActionModal({ type: 'DELETE_SUB', post: { subreddit: { name: selectedSub } } })} style={{color:'var(--red)', display:'flex', alignItems:'center', gap:'4px', background:'transparent', border:'none', cursor:'pointer', fontSize:'13px'}}><X size={14}/> Delete</button>
-                    </>
+                  <div className="feed-header-title-wrap">
+                    <h2>{selectedSub ? `d/${selectedSub}` : selectedTag ? `#${selectedTag}` : 'Home'}</h2>
+                    {selectedSubObj && (
+                      <span className="community-category-chip">{getCategoryLabel(selectedSubObj.category)}</span>
+                    )}
+                    {selectedTag && (
+                      <button type="button" className="tag-clear-filter-btn" onClick={navHome}>
+                        Clear filter <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                  {selectedSubObj && (
+                    <div className="feed-header-sub-actions">
+                      {(user?.role === 'ADMIN' || selectedSubObj.creator?.id === user?.id) && (
+                        <>
+                          <button className="action-btn" onClick={() => setShowSubSettings(true)} style={{color:'var(--text-2)'}}><SettingsIcon size={14}/> Settings</button>
+                          <button className="action-btn" onClick={() => setActionModal({ type: 'DELETE_SUB', post: { subreddit: { name: selectedSub } } })} style={{color:'var(--red)'}}><X size={14}/> Delete</button>
+                        </>
+                      )}
+                      <button
+                        className="action-btn"
+                        style={{ color: 'var(--red)' }}
+                        onClick={() => {
+                          if (!user) { setShowAuth(true); return }
+                          setActionModal({ type: 'REPORT_SUB', post: selectedSubObj })
+                        }}
+                      >
+                        <Flag size={13} /> Report
+                      </button>
+                    </div>
                   )}
                   <div className="sort-tabs">
                     {feedLoading && <span className="feed-spinner" title="Loading posts..." />}
@@ -802,9 +939,18 @@ export default function App() {
                     <button className={`sort-tab ${!sortDesc?'active':''}`} onClick={()=>setSortDesc(d=>!d)} title={sortDesc?'Descending':'Ascending'}><ArrowUpDown size={13}/></button>
                   </div>
                 </div>
+                {selectedSubObj && Array.isArray(selectedSubObj.tags) && selectedSubObj.tags.length > 0 && (
+                  <div className="community-header-tags">
+                    {selectedSubObj.tags.map(t => (
+                      <button key={t} type="button" className="post-tag-pill clickable" onClick={() => navTag(t)}>
+                        #{t}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="create-stub" onClick={handleOpenCreatePost}>
                   <div className="stub-avatar" style={{background: user?.avatarUrl ? 'transparent' : (user?.avatarColor ?? 'var(--primary)'), overflow: 'hidden'}}>{user?.avatarUrl ? <img src={user.avatarUrl} style={{width:'100%',height:'100%',objectFit:'cover'}} alt=""/> : (user?user.username[0].toUpperCase():'?')}</div>
-                  <div className="stub-input">{user ? "What's on your mind?" : 'Log in to post...'}</div>
+                  <div className="stub-input">{user ? (selectedSub ? `Post in d/${selectedSub}...` : "What's on your mind?") : 'Log in to post...'}</div>
                   <button className="stub-btn"><Plus size={15}/></button>
                 </div>
                 {loading
@@ -813,7 +959,7 @@ export default function App() {
                     ?<div className="empty-feed"><LayoutGrid size={40}/><p>No posts found</p><button className="btn-post" onClick={handleOpenCreatePost}>Create first post</button></div>
                     :(
                       <>
-                        {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile}/> )}
+                        {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/> )}
                         {displayPosts.length > visibleCount && (
                           <div style={{display:'flex',justifyContent:'center',padding:'18px 0'}}>
                             <button className="btn-outline" onClick={()=>setVisibleCount(c=>c+20)}>
@@ -836,6 +982,7 @@ export default function App() {
           <CreatePostModal
             subreddits={subreddits}
             joinedSubs={joinedSubs}
+            lockedSubreddit={selectedSubObj}
             user={user}
             onClose={() => setShowCreatePost(false)}
             onSuccess={() => fetchAll()}
@@ -861,6 +1008,7 @@ export default function App() {
               setJoinedSubs(new Set(joinedSubs))
               updateUser({ subscriptions: [...(user?.subscriptions || []), { subredditId: data.id }] })
               fetchAll()
+              navSubreddit(name)
             }}
           />
         )}

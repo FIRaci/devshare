@@ -1,17 +1,55 @@
 import { Elysia, t } from "elysia";
 import { db, getCached, setCache, invalidateCache } from "../db";
-
 import { fetchLinkPreview } from "../utils/link-preview-helper";
+import { normalizeTag, normalizeTags } from "../utils/tag-helper";
 
 export const postRoutes = new Elysia({ prefix: "/posts" })
-  // GET posts with optional sort, order, q, and subreddit filtering
-  .get("/", async ({ query }: { query: { sort?: string; order?: string; q?: string; subreddit?: string } }) => {
+  // GET all post + community tags with counts
+  .get("/tags", async () => {
+    const cached = getCached<any>("tags:all");
+    if (cached) return cached;
+
+    const [posts, subs] = await Promise.all([
+      db.post.findMany({ select: { tags: true } }),
+      db.subreddit.findMany({ select: { tags: true } }),
+    ]);
+
+    const counts = new Map<string, { tag: string; postCount: number; communityCount: number }>();
+    for (const p of posts) {
+      for (const raw of p.tags || []) {
+        const tag = normalizeTag(raw);
+        if (!tag) continue;
+        const entry = counts.get(tag) || { tag, postCount: 0, communityCount: 0 };
+        entry.postCount += 1;
+        counts.set(tag, entry);
+      }
+    }
+    for (const s of subs) {
+      for (const raw of s.tags || []) {
+        const tag = normalizeTag(raw);
+        if (!tag) continue;
+        const entry = counts.get(tag) || { tag, postCount: 0, communityCount: 0 };
+        entry.communityCount += 1;
+        counts.set(tag, entry);
+      }
+    }
+
+    const list = Array.from(counts.values()).sort(
+      (a, b) => (b.postCount + b.communityCount) - (a.postCount + a.communityCount) || b.postCount - a.postCount
+    );
+    setCache("tags:all", list, 15000);
+    return list;
+  })
+
+  // GET posts with optional sort, order, q, tag, and subreddit filtering
+  .get("/", async ({ query }: { query: { sort?: string; order?: string; q?: string; subreddit?: string; tag?: string } }) => {
     const sort = query.sort || 'new';
     const order = (query.order === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc';
     const q = (query.q || '').trim();
     const subreddit = (query.subreddit || '').trim();
+    const tag = normalizeTag(query.tag || '');
 
-    const cacheKey = `posts:${subreddit || 'all'}:${sort}:${order}:${q}`;
+    const cacheKey = `posts:${subreddit || 'all'}:${tag || 'all'}:${sort}:${order}:${q}`;
     const cached = getCached<any>(cacheKey);
     if (cached) return cached;
 
@@ -19,10 +57,15 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     if (subreddit) {
       where.subreddit = { name: subreddit };
     }
+    if (tag) {
+      where.tags = { has: tag };
+    }
     if (q) {
+      const tagToken = normalizeTag(q);
       where.OR = [
         { title: { contains: q, mode: 'insensitive' } },
-        { content: { contains: q, mode: 'insensitive' } }
+        { content: { contains: q, mode: 'insensitive' } },
+        ...(tagToken.length >= 2 ? [{ tags: { has: tagToken } }] : []),
       ];
     }
 
@@ -177,6 +220,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         data: {
           title: body.title,
           content: body.content,
+          tags: normalizeTags(body.tags),
           authorId: userId,
           subredditId: body.subredditId,
           mediaUrl: body.mediaUrl,
@@ -211,6 +255,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
 
       invalidateCache('posts:');
       invalidateCache('subs:');
+      invalidateCache('tags:');
       return post;
     } catch (e) {
       console.error(e);
@@ -221,6 +266,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     body: t.Object({
       title: t.String({ minLength: 1 }),
       content: t.Optional(t.String()),
+      tags: t.Optional(t.Array(t.String())),
       subredditId: t.String({ minLength: 1 }),
       mediaUrl: t.Optional(t.String()),
       mediaType: t.Optional(t.String()),
@@ -238,6 +284,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     }
 
     try {
+      let isNewUpvote = false;
       await db.$transaction(async (tx) => {
         const existing = await tx.vote.findUnique({
           where: { userId_postId: { userId, postId: id } }
@@ -248,12 +295,30 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
           return;
         }
 
+        isNewUpvote = body.type === "UP" && (!existing || existing.type !== "UP");
         await tx.vote.upsert({
           where: { userId_postId: { userId, postId: id } },
           update: { type: body.type },
           create: { type: body.type, userId, postId: id }
         });
       });
+
+      if (isNewUpvote && post.authorId !== userId) {
+        const existingNotif = await db.notification.findFirst({
+          where: { userId: post.authorId, actorId: userId, postId: post.id, type: "POST_UPVOTED" }
+        });
+        if (!existingNotif) {
+          await db.notification.create({
+            data: {
+              type: "POST_UPVOTED",
+              userId: post.authorId,
+              actorId: userId,
+              postId: post.id,
+              message: post.title.slice(0, 80),
+            }
+          });
+        }
+      }
       invalidateCache("posts:");
       return { action: "voted" };
     } catch (e) {
@@ -351,6 +416,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         data: {
           title: body.title !== undefined ? body.title : undefined,
           content: body.content !== undefined ? body.content : undefined,
+          tags: body.tags !== undefined ? normalizeTags(body.tags) : undefined,
           subredditId: body.subredditId !== undefined ? body.subredditId : undefined,
           attachments: body.attachments !== undefined ? attachments : undefined,
           mediaUrl: body.attachments !== undefined ? null : undefined,
@@ -366,6 +432,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       });
       invalidateCache('posts:');
       invalidateCache('subs:');
+      invalidateCache('tags:');
       return updatedPost;
     } catch {
       set.status = 500; return { error: "Failed to edit" };
@@ -374,6 +441,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     body: t.Object({
       title: t.Optional(t.String({ minLength: 1 })),
       content: t.Optional(t.String()),
+      tags: t.Optional(t.Array(t.String())),
       attachments: t.Optional(t.Array(t.Any())),
       subredditId: t.Optional(t.String()),
     })
@@ -388,6 +456,18 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         where: { id },
         data: { communityNote: body.communityNote },
       });
+      if (post.authorId !== userId) {
+        await db.notification.create({
+          data: {
+            type: "MOD_ACTION",
+            userId: post.authorId,
+            actorId: userId,
+            postId: post.id,
+            message: `Admin added a Community Note on "${post.title.slice(0, 60)}"`,
+          }
+        });
+      }
+      invalidateCache("posts:");
       return post;
     } catch {
       set.status = 500; return { error: "Failed to add note" };
