@@ -45,7 +45,23 @@ function runTests() {
   console.assert(t6.length === 1 && t6[0].type === 'text', 'Test 6: Empty url stays text or handled cleanly')
   console.log('✓ Test 6: Empty URL image handled safely')
 
-  console.log('>>> ALL 6 UNIT TESTS PASSED SUCCESSFULLY! <<<')
+  // Test 7: Centered default + explicit left/right align on image and inline video/link
+  const richMediaArticle = [
+    '![Centered Hero](https://img.devshare.io/center.png)',
+    '![Left Diagram|align=left](https://img.devshare.io/left.png)',
+    '::video[Demo Walk-through|align=right](https://youtu.be/dQw4w9WgXcQ)',
+    '::link[DevShare Repo](https://github.com/devshare/app)'
+  ].join('\n\n')
+  const t7 = parseMarkdownToBlocks(richMediaArticle)
+  if (t7.length !== 4) throw new Error(`Test 7 failed: expected 4 blocks, got ${t7.length}`)
+  if (t7[0].type !== 'image' || t7[0].align !== 'center') throw new Error('Test 7 image default center failed')
+  if (t7[1].type !== 'image' || t7[1].align !== 'left') throw new Error('Test 7 image align=left failed')
+  if (t7[2].type !== 'video' || t7[2].align !== 'right') throw new Error('Test 7 video align=right failed')
+  if (t7[3].type !== 'link' || t7[3].title !== 'DevShare Repo') throw new Error('Test 7 link failed')
+  if (compileBlocksToMarkdown(t7) !== richMediaArticle) throw new Error('Test 7 roundtrip mismatch')
+  console.log('✓ Test 7: Aligned image/video & inline link roundtrip verified')
+
+  console.log('>>> ALL 7 UNIT TESTS PASSED SUCCESSFULLY! <<<')
 }
 
 runTests()

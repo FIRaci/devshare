@@ -6,7 +6,7 @@ export const NotebookViewTabs = React.memo(function NotebookViewTabs({
   onSwitchMode,
   textCount = 0,
   codeCount = 0,
-  imageCount = 0
+  mediaCount = 0
 }) {
   return (
     <div className="notebook-toolbar-header">
@@ -17,7 +17,7 @@ export const NotebookViewTabs = React.memo(function NotebookViewTabs({
           onClick={() => onSwitchMode('notebook')}
         >
           <BookOpen size={14} />
-          <span>Notebook Cells</span>
+          <span>Rich Blocks</span>
         </button>
         <button
           type="button"
@@ -25,7 +25,7 @@ export const NotebookViewTabs = React.memo(function NotebookViewTabs({
           onClick={() => onSwitchMode('raw')}
         >
           <Edit3 size={14} />
-          <span>Raw Markdown</span>
+          <span>Raw Source</span>
         </button>
       </div>
 
@@ -34,7 +34,7 @@ export const NotebookViewTabs = React.memo(function NotebookViewTabs({
         <span className="notebook-stats-dot">•</span>
         <span>{codeCount} Code</span>
         <span className="notebook-stats-dot">•</span>
-        <span>{imageCount} Images</span>
+        <span>{mediaCount} Media/Links</span>
       </div>
     </div>
   )

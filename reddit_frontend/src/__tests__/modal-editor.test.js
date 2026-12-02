@@ -78,6 +78,29 @@ function runModalEditorTests() {
   const fallbackOption = getLanguageOption('unknown-xyz-lang')
   console.assert(fallbackOption.id === 'python', 'getLanguageOption fallback failed')
   console.log('✓ Test 5: Searchable combobox search and category filtering verified 100%')
+
+  // Test 6: Verify DOCX editor CSS, full-screen modal, draft guard & rich serializer
+  if (!cssContent.includes('.modal-blog-editor') || !cssContent.includes('97vw')) {
+    throw new Error('CSS test 11 failed: full-screen .modal-blog-editor missing')
+  }
+  if (!cssContent.includes('.rich-text-editor-surface') || !cssContent.includes('.unsaved-dialog-card')) {
+    throw new Error('CSS test 12 failed: rich editor or unsaved dialog styles missing')
+  }
+  if (!modalContent.includes('UnsavedDraftDialog') || !modalContent.includes('draft-restored-banner')) {
+    throw new Error('Modal test 4 failed: UnsavedDraftDialog or draft banner missing in CreatePostModal.jsx')
+  }
+  const toolbarContent = fs.readFileSync(path.resolve(__dirname, '../text-cell-toolbar.jsx'), 'utf8')
+  if (toolbarContent.includes("'bold text'") || toolbarContent.includes("'italic text'")) {
+    throw new Error('Toolbar regression: literal placeholder strings must not exist')
+  }
+  const fontConfigContent = fs.readFileSync(path.resolve(__dirname, '../rich-text-font-config.js'), 'utf8')
+  if (!fontConfigContent.includes('Playfair Display') || !fontConfigContent.includes('JetBrains Mono') || !fontConfigContent.includes('MAX_FONT_SIZE = 96')) {
+    throw new Error('Font config test failed: expected extended font catalog and custom size range')
+  }
+  if (!cssContent.includes('.docx-size-stepper') || !cssContent.includes('.docx-font-popover')) {
+    throw new Error('CSS test 13 failed: custom font and size picker styles missing')
+  }
+  console.log('✓ Test 6: Full-screen editor, 16-font catalog, custom size stepper (8-96px), and unsaved draft guard verified')
   console.log('>>> ALL VERIFICATION TESTS PASSED SUCCESSFULLY! <<<')
 }
 

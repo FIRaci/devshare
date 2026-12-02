@@ -1,19 +1,19 @@
-import React, { useRef } from 'react'
-import { Lock, ArrowUp, ArrowDown, Trash2, Sparkles, Image as ImageIcon } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { Lock, ArrowUp, ArrowDown, Trash2, Sparkles, Image as ImageIcon, Video, Link as LinkIcon } from 'lucide-react'
 import { LanguageCombobox } from './language-combobox'
 import { TextCellToolbar } from './text-cell-toolbar'
+import { RichTextCellEditor } from './rich-text-cell-editor'
 import { NotebookImageCell } from './notebook-image-cell'
+import { NotebookVideoCell } from './notebook-video-cell'
+import { NotebookLinkCell } from './notebook-link-cell'
 import { getLanguageOption } from './language-options'
 
-function wrapSelection(textarea, before, after = '', defaultText = '') {
-  if (!textarea) return null
-  const start = textarea.selectionStart ?? 0
-  const end = textarea.selectionEnd ?? 0
-  const text = textarea.value || ''
-  const selected = text.slice(start, end) || defaultText
-  const newContent = text.slice(0, start) + before + selected + after + text.slice(end)
-  const newCursor = start + before.length + selected.length + after.length
-  return { newContent, newCursor }
+const BADGE_LABELS = {
+  text: 'Text',
+  code: 'Code',
+  image: 'Image',
+  video: 'Video',
+  link: 'Link'
 }
 
 export const NotebookCellItem = React.memo(function NotebookCellItem({
@@ -23,40 +23,27 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
   onUpdateContent,
   onUpdateLang,
   onLoadTemplate,
-  onUpdateImage,
-  onUploadImageFile,
+  onUpdateMedia,
+  onUploadMediaFile,
   onMoveBlock,
-  onRemoveBlock,
-  onAddBlockAfter
+  onRemoveBlock
 }) {
-  const isCode = block.type === 'code'
-  const isImage = block.type === 'image'
+  const { type } = block
+  const isCode = type === 'code'
+  const isImage = type === 'image'
+  const isVideo = type === 'video'
+  const isLink = type === 'link'
   const lang = block.lang || 'python'
-  const textareaRef = useRef(null)
   const currentOption = getLanguageOption(lang)
-
-  const handleTextFormat = (before, after, defaultText) => {
-    const res = wrapSelection(textareaRef.current, before, after, defaultText)
-    if (res) {
-      onUpdateContent(block.id, res.newContent)
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus()
-          textareaRef.current.setSelectionRange(res.newCursor, res.newCursor)
-        }
-      }, 0)
-    } else {
-      onUpdateContent(block.id, `${block.content || ''}\n${before}${defaultText}${after}`)
-    }
-  }
+  const richEditorRef = useRef(null)
+  const [formatState, setFormatState] = useState({})
 
   return (
-    <div className={`notebook-cell ${isCode ? 'notebook-cell-code' : isImage ? 'notebook-cell-image' : 'notebook-cell-text'}`}>
-      {/* Cell Header */}
+    <div className={`notebook-cell notebook-cell-${type}`}>
       <div className="notebook-cell-header">
         <div className="notebook-cell-meta">
           <span className="notebook-cell-badge">
-            {isCode ? `[${index + 1}] Code` : isImage ? `[${index + 1}] Image` : `[${index + 1}] Text`}
+            [{index + 1}] {BADGE_LABELS[type] || 'Text'}
           </span>
 
           {isCode ? (
@@ -73,12 +60,22 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
           ) : isImage ? (
             <span className="notebook-text-label" style={{ color: '#8B5CF6' }}>
               <ImageIcon size={14} style={{ marginRight: 5 }} />
-              Blog Image Section
+              Inline Image
+            </span>
+          ) : isVideo ? (
+            <span className="notebook-text-label" style={{ color: '#F59E0B' }}>
+              <Video size={14} style={{ marginRight: 5 }} />
+              Inline Video
+            </span>
+          ) : isLink ? (
+            <span className="notebook-text-label" style={{ color: '#06B6D4' }}>
+              <LinkIcon size={14} style={{ marginRight: 5 }} />
+              Inline Link Card
             </span>
           ) : (
             <TextCellToolbar
-              onFormat={handleTextFormat}
-              onConvertToCode={() => onAddBlockAfter?.(index, 'code')}
+              formatState={formatState}
+              onCommand={(action, param) => richEditorRef.current?.execAction(action, param)}
             />
           )}
         </div>
@@ -88,7 +85,7 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
             <button
               type="button"
               className="notebook-cell-btn notebook-cell-template-btn"
-              title="Load example boilerplate code for this language"
+              title="Load example boilerplate code"
               onClick={() => onLoadTemplate(block.id, currentOption.sample)}
             >
               <Sparkles size={12} color="var(--primary)" />
@@ -100,7 +97,7 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
             type="button"
             className="notebook-cell-btn"
             disabled={index === 0}
-            title="Move cell up"
+            title="Move section up"
             onClick={() => onMoveBlock(index, -1)}
           >
             <ArrowUp size={13} />
@@ -110,7 +107,7 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
             type="button"
             className="notebook-cell-btn"
             disabled={index === totalBlocks - 1}
-            title="Move cell down"
+            title="Move section down"
             onClick={() => onMoveBlock(index, 1)}
           >
             <ArrowDown size={13} />
@@ -120,7 +117,7 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
             <button
               type="button"
               className="notebook-cell-btn notebook-cell-btn-delete"
-              title="Delete this cell"
+              title="Delete section"
               onClick={() => onRemoveBlock(block.id)}
             >
               <Trash2 size={13} />
@@ -129,7 +126,6 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
         </div>
       </div>
 
-      {/* Cell Body */}
       <div className="notebook-cell-body">
         {isCode ? (
           <div className="notebook-code-wrapper">
@@ -138,7 +134,7 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
             </div>
             <textarea
               className="notebook-code-textarea"
-              placeholder={`Enter ${currentOption.label} code here (no backticks needed)...`}
+              placeholder={`Enter ${currentOption.label} code here...`}
               value={block.content || ''}
               onChange={e => onUpdateContent(block.id, e.target.value)}
               rows={Math.max(4, (block.content || '').split('\n').length)}
@@ -148,22 +144,31 @@ export const NotebookCellItem = React.memo(function NotebookCellItem({
         ) : isImage ? (
           <NotebookImageCell
             block={block}
-            onUpdateImage={onUpdateImage}
-            onUploadImageFile={onUploadImageFile}
+            onUpdateMedia={onUpdateMedia}
+            onUploadMediaFile={onUploadMediaFile}
+          />
+        ) : isVideo ? (
+          <NotebookVideoCell
+            block={block}
+            onUpdateMedia={onUpdateMedia}
+            onUploadMediaFile={onUploadMediaFile}
+          />
+        ) : isLink ? (
+          <NotebookLinkCell
+            block={block}
+            onUpdateMedia={onUpdateMedia}
           />
         ) : (
-          <textarea
-            ref={textareaRef}
-            className="notebook-text-textarea"
-            placeholder="Type normal markdown text, post description, headings (#), or lists (-)..."
+          <RichTextCellEditor
+            ref={richEditorRef}
             value={block.content || ''}
-            onChange={e => onUpdateContent(block.id, e.target.value)}
-            rows={Math.max(3, (block.content || '').split('\n').length)}
+            onChange={val => onUpdateContent(block.id, val)}
+            onFormatStateChange={setFormatState}
+            placeholder="Write directly like Google Docs / Word — highlight or toggle B, I, U, Font, Size, Align above..."
           />
         )}
       </div>
 
-      {/* Code Cell Locked Bottom Boundary */}
       {isCode && (
         <div className="notebook-code-footer">
           <span className="notebook-locked-pill">

@@ -1,51 +1,36 @@
 import React from 'react'
-import { Plus, Code2, FileText, Image as ImageIcon } from 'lucide-react'
+import { Type, Code, Image as ImageIcon, Video, Link as LinkIcon } from 'lucide-react'
 
-export const NotebookInterAdd = React.memo(function NotebookInterAdd({ onAdd }) {
-  return (
-    <div className="notebook-inter-add">
-      <button type="button" className="notebook-inter-btn" onClick={() => onAdd('text')}>
-        <Plus size={11} /> Text
-      </button>
-      <button type="button" className="notebook-inter-btn" onClick={() => onAdd('code')}>
-        <Code2 size={11} /> Code
-      </button>
-      <button type="button" className="notebook-inter-btn" onClick={() => onAdd('image')}>
-        <ImageIcon size={11} /> Image
-      </button>
-    </div>
-  )
-})
+const INSERT_OPTIONS = [
+  { type: 'text', label: 'Text', Icon: Type, cls: 'text' },
+  { type: 'code', label: 'Code', Icon: Code, cls: 'code', arg: 'python' },
+  { type: 'image', label: 'Image', Icon: ImageIcon, cls: 'image' },
+  { type: 'video', label: 'Video', Icon: Video, cls: 'video' },
+  { type: 'link', label: 'Link', Icon: LinkIcon, cls: 'link' }
+]
 
-export const NotebookBottomBar = React.memo(function NotebookBottomBar({ onAdd }) {
+/**
+ * Unified block insertion strip displayed cleanly between cells and at the article bottom.
+ */
+export const NotebookInsertStrip = React.memo(function NotebookInsertStrip({
+  onAdd,
+  isEnd = false
+}) {
   return (
-    <div className="notebook-bottom-bar">
-      <span className="notebook-bottom-hint">Append new section:</span>
-      <div className="notebook-bottom-actions">
-        <button
-          type="button"
-          className="btn-notebook-add btn-notebook-add-text"
-          onClick={() => onAdd('text')}
-        >
-          <FileText size={14} />
-          <span>+ Text</span>
-        </button>
-        <button
-          type="button"
-          className="btn-notebook-add btn-notebook-add-code"
-          onClick={() => onAdd('code', 'python')}
-        >
-          <Code2 size={14} />
-          <span>+ Code</span>
-        </button>
-        <button
-          type="button"
-          className="btn-notebook-add btn-notebook-add-image"
-          onClick={() => onAdd('image')}
-        >
-          <ImageIcon size={14} />
-          <span>+ Image</span>
-        </button>
+    <div className={`notebook-insert-strip ${isEnd ? 'is-end' : 'is-inter'}`}>
+      {isEnd && <span className="notebook-insert-label">Add section:</span>}
+      <div className="notebook-insert-buttons">
+        {INSERT_OPTIONS.map(({ type, label, Icon, cls, arg }) => (
+          <button
+            key={type}
+            type="button"
+            className={`notebook-inter-btn ${isEnd ? `btn-end-${cls}` : ''}`}
+            onClick={() => onAdd(type, arg)}
+          >
+            <Icon size={isEnd ? 13 : 11} />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
     </div>
   )

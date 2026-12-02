@@ -1,5 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
+import toast from 'react-hot-toast'
+import { History, RotateCcw } from 'lucide-react'
 import CodeInsertModal from './code-insert-modal'
 import NotebookEditor from './notebook-editor'
 import { PostPreviewCard } from './post-preview-card'
@@ -8,6 +10,7 @@ import { PostModalHeader } from './post-modal-header'
 import { PostModalFooter } from './post-modal-footer'
 import { PostModalCommunityPrompt } from './post-modal-community-prompt'
 import { PostMetaSelectors } from './post-meta-selectors'
+import { UnsavedDraftDialog } from './unsaved-draft-dialog'
 import { useCreatePostForm } from './use-create-post-form'
 
 const CreatePostModal = React.memo(function CreatePostModal({
@@ -19,8 +22,9 @@ const CreatePostModal = React.memo(function CreatePostModal({
   onExploreRedirect,
   initialPost = null
 }) {
-  const [viewMode, setViewMode] = useState('editor') // 'editor' | 'split' | 'preview'
+  const [viewMode, setViewMode] = useState('editor')
   const [showCodeModal, setShowCodeModal] = useState(false)
+  const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false)
 
   const {
     isEdit,
@@ -29,15 +33,27 @@ const CreatePostModal = React.memo(function CreatePostModal({
     attachments,
     setAttachments,
     setAttachmentsTouched,
+    isDirty,
+    restoredDraftAt,
+    lastSavedAt,
+    saveDraftNow,
+    discardDraft,
     submitting,
     wordCount,
     readTimeMin,
     uploadFile,
     handleInsertCodeSnippet,
     submit
-  } = useCreatePostForm({ initialPost, onSuccess, onClose })
+  } = useCreatePostForm({ initialPost, userId: user?.id, onSuccess, onClose })
 
-  // Lock background body scroll while modal is active
+  const handleRequestClose = useCallback(() => {
+    if (isDirty) {
+      setShowUnsavedConfirm(true)
+      return
+    }
+    onClose()
+  }, [isDirty, onClose])
+
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -45,6 +61,30 @@ const CreatePostModal = React.memo(function CreatePostModal({
       document.body.style.overflow = prevOverflow
     }
   }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return
+      if (showUnsavedConfirm) {
+        setShowUnsavedConfirm(false)
+        return
+      }
+      handleRequestClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleRequestClose, showUnsavedConfirm])
+
+  useEffect(() => {
+    if (!isDirty) return undefined
+    const onBeforeUnload = (e) => {
+      saveDraftNow()
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty, saveDraftNow])
 
   const availableSubreddits = useMemo(() => {
     return subreddits.filter(s => joinedSubs.has(s.name))
@@ -80,7 +120,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       <motion.div
         className="modal modal-wide modal-blog-editor"
@@ -94,17 +134,36 @@ const CreatePostModal = React.memo(function CreatePostModal({
           isEdit={isEdit}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          onClose={onClose}
+          onClose={handleRequestClose}
         />
 
         {availableSubreddits.length === 0 ? (
           <PostModalCommunityPrompt
-            onClose={onClose}
+            onClose={handleRequestClose}
             onExploreRedirect={onExploreRedirect}
           />
         ) : (
           <form onSubmit={submit} className="modal-post-form">
             <div className="modal-body modal-scroll-area">
+              {restoredDraftAt && (
+                <div className="draft-restored-banner">
+                  <span className="draft-restored-info">
+                    <History size={14} />
+                    Restored unsaved draft from {new Date(restoredDraftAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  <button
+                    type="button"
+                    className="draft-discard-btn"
+                    onClick={() => {
+                      discardDraft()
+                      toast.success('Draft discarded')
+                    }}
+                  >
+                    <RotateCcw size={12} /> Start Fresh
+                  </button>
+                </div>
+              )}
+
               <PostMetaSelectors
                 availableSubreddits={availableSubreddits}
                 subredditId={newPost.subredditId}
@@ -116,7 +175,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 <input
                   type="text"
                   className="blog-title-input"
-                  placeholder="Title of your blog post or code snippet... *"
+                  placeholder="Title of your article... *"
                   value={newPost.title}
                   onChange={e => setNewPost(p => ({ ...p, title: e.target.value }))}
                   required
@@ -157,9 +216,11 @@ const CreatePostModal = React.memo(function CreatePostModal({
               wordCount={wordCount}
               readTimeMin={readTimeMin}
               isEdit={isEdit}
+              isDirty={isDirty}
+              lastSavedAt={lastSavedAt}
               submitting={submitting}
               disabled={!newPost.title.trim() || !newPost.subredditId}
-              onClose={onClose}
+              onClose={handleRequestClose}
             />
           </form>
         )}
@@ -169,6 +230,23 @@ const CreatePostModal = React.memo(function CreatePostModal({
         isOpen={showCodeModal}
         onClose={() => setShowCodeModal(false)}
         onInsert={handleInsertCodeSnippet}
+      />
+
+      <UnsavedDraftDialog
+        isOpen={showUnsavedConfirm}
+        isEdit={isEdit}
+        onKeepEditing={() => setShowUnsavedConfirm(false)}
+        onSaveDraftAndExit={() => {
+          saveDraftNow()
+          setShowUnsavedConfirm(false)
+          toast.success('Draft saved locally')
+          onClose()
+        }}
+        onDiscardAndExit={() => {
+          discardDraft()
+          setShowUnsavedConfirm(false)
+          onClose()
+        }}
       />
     </motion.div>
   )
