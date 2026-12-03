@@ -77,10 +77,19 @@ model Post {
   comments Comment[]
   votes    Vote[]
   bookmarks Bookmark[]
+  embedding PostEmbedding?
 
   @@index([subredditId, createdAt])
   @@index([createdAt])
   @@index([authorId])
+}
+
+model PostEmbedding {
+  postId      String                      @id
+  post        Post                        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  embedding   Unsupported("vector(1024)")
+  contentHash String
+  updatedAt   DateTime                    @updatedAt
 }
 
 model Comment {

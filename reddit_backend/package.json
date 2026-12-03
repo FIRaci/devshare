@@ -7,6 +7,7 @@
     "start": "bun run src/index.ts",
     "build": "bun install && bunx prisma generate",
     "seed": "bun run src/seed.ts",
+    "backfill:embeddings": "bun run src/scripts/backfill-embeddings.ts",
     "db:push": "bun prisma db push",
     "db:generate": "bun prisma generate"
   },

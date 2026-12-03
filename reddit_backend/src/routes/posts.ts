@@ -1,5 +1,8 @@
 import { Elysia, t } from "elysia";
 import { db, getCached, setCache, invalidateCache } from "../db";
+import { searchPostIdsHybrid } from "../utils/hybrid-search";
+import { enqueuePostVectorSync } from "../utils/vector-sync";
+import { invalidateBm25Index } from "../utils/bm25-search";
 import { fetchLinkPreview } from "../utils/link-preview-helper";
 import { normalizeTag, normalizeTags } from "../utils/tag-helper";
 
@@ -60,16 +63,40 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     if (tag) {
       where.tags = { has: tag };
     }
+    let posts: any[] = [];
     if (q) {
-      const tagToken = normalizeTag(q);
-      where.OR = [
-        { title: { contains: q, mode: 'insensitive' } },
-        { content: { contains: q, mode: 'insensitive' } },
-        ...(tagToken.length >= 2 ? [{ tags: { has: tagToken } }] : []),
-      ];
+      const ranked = await searchPostIdsHybrid(q, { subreddit, tag });
+      if (ranked.length > 0) {
+        const rankedIds = ranked.map((r) => r.postId);
+        const rankOrder = new Map(rankedIds.map((id, idx) => [id, idx]));
+        const fetched = await db.post.findMany({
+          where: { id: { in: rankedIds } },
+          include: {
+            author: {
+              select: { id: true, username: true, karma: true, avatarColor: true, avatarUrl: true }
+            },
+            subreddit: {
+              include: { creator: { select: { id: true, username: true } } }
+            },
+            _count: {
+              select: { comments: true, votes: true }
+            },
+            votes: {
+              select: { type: true, userId: true }
+            },
+            bookmarks: {
+              select: { userId: true }
+            }
+          }
+        });
+        fetched.sort((a, b) => (rankOrder.get(a.id) ?? 999) - (rankOrder.get(b.id) ?? 999));
+        posts = fetched;
+      }
+      setCache(cacheKey, posts, 8000);
+      return posts;
     }
 
-    let posts = await db.post.findMany({
+    posts = await db.post.findMany({
       where,
       include: {
         author: {
@@ -256,6 +283,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       invalidateCache('posts:');
       invalidateCache('subs:');
       invalidateCache('tags:');
+      enqueuePostVectorSync(post.id);
       return post;
     } catch (e) {
       console.error(e);
@@ -378,6 +406,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     try {
       await db.post.delete({ where: { id } });
       invalidateCache("posts:");
+      invalidateBm25Index();
       invalidateCache("subs:");
       return { message: "Deleted" };
     } catch {
@@ -433,6 +462,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       invalidateCache('posts:');
       invalidateCache('subs:');
       invalidateCache('tags:');
+      enqueuePostVectorSync(updatedPost.id);
       return updatedPost;
     } catch {
       set.status = 500; return { error: "Failed to edit" };
