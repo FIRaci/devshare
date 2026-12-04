@@ -31,6 +31,16 @@ services:
         value: https://devshare-backend.onrender.com
       - key: NODE_ENV
         value: production
+      - key: BOT_ENABLED
+        value: "true"
+      - key: BOT_POST_INTERVAL_HOURS
+        value: "24"
+      - key: BOT_ENGAGE_INTERVAL_MINUTES
+        value: "30"
+      - key: BOT_MAX_POSTS
+        value: "200"
+      - key: BOT_CRON_SECRET
+        generateValue: true
 
   # 2. Frontend Static Site (React + Vite)
   - type: web

@@ -17,6 +17,7 @@ model User {
   email       String   @unique
   password    String
   role        Role     @default(USER)
+  isBot       Boolean  @default(false)
   bio         String?  @default("")
   avatarColor String?  @default("#5C7CFA")
   avatarUrl   String?
@@ -202,4 +203,20 @@ model Bookmark {
 
   @@id([userId, postId])
   @@index([userId, createdAt])
+}
+
+model BotSchedulerConfig {
+  id                    String    @id @default("default")
+  enabled               Boolean   @default(true)
+  postIntervalHours     Int       @default(24)
+  engageIntervalMinutes Int       @default(30)
+  maxBotPosts           Int       @default(200)
+  lastPostRunAt         DateTime?
+  lastEngageRunAt       DateTime?
+  lockedUntil           DateTime?
+  totalBotPosts         Int       @default(0)
+  totalBotComments      Int       @default(0)
+  totalBotVotes         Int       @default(0)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 }

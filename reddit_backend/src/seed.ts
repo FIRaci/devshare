@@ -1,4 +1,4 @@
-import { db as prisma } from "./db";
+import { closeDb } from "./db";
 import { ensureDefaultSeed } from "./bootstrap-seed";
 
 async function main() {
@@ -12,5 +12,5 @@ main()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await closeDb();
   });

@@ -1,0 +1,27 @@
+name: DevShare Periodic Bot Cron
+
+on:
+  schedule:
+    # Triggers every 30 minutes to wake Render Free backend and run due engagement/daily post cycles
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick-bots:
+    runs-on: ubuntu-latest
+    if: ${{ vars.DEVSHARE_API_URL != '' }}
+    steps:
+      - name: Trigger DevShare Bot Scheduler
+        env:
+          API_URL: ${{ vars.DEVSHARE_API_URL }}
+          CRON_SECRET: ${{ secrets.BOT_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "BOT_CRON_SECRET not set; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60 \
+            -X POST "${API_URL%/}/api/bots/tick" \
+            -H "Content-Type: application/json" \
+            -H "x-bot-secret: ${CRON_SECRET}" \
+            -d '{"mode":"auto"}'

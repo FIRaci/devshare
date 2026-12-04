@@ -1,5 +1,7 @@
 import { Elysia, t } from "elysia";
 import { db, invalidateCache } from "../db";
+import { ensureBotSchedulerConfig } from "../bots/bot-personas";
+import { triggerBotCycle } from "../bots/bot-scheduler";
 
 function requireAdmin(userId: string | null, userRole: string | null, set: any) {
   if (!userId) {
@@ -49,6 +51,7 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
         username: true,
         email: true,
         role: true,
+        isBot: true,
         karma: true,
         avatarColor: true,
         avatarUrl: true,
@@ -301,4 +304,76 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       },
       orderBy: { createdAt: "desc" },
     });
-  });
+  })
+
+  .get("/bots", async ({ userId, userRole, set }: any) => {
+    const deny = requireAdmin(userId, userRole, set);
+    if (deny) return deny;
+
+    const [config, bots] = await Promise.all([
+      ensureBotSchedulerConfig(),
+      db.user.findMany({
+        where: { isBot: true },
+        select: {
+          id: true,
+          username: true,
+          avatarColor: true,
+          karma: true,
+          createdAt: true,
+          _count: { select: { posts: true, comments: true, votes: true } },
+        },
+        orderBy: { username: "asc" },
+      }),
+    ]);
+
+    return { config, bots };
+  })
+
+  .patch(
+    "/bots/config",
+    async ({ body, userId, userRole, set }: any) => {
+      const deny = requireAdmin(userId, userRole, set);
+      if (deny) return deny;
+
+      await ensureBotSchedulerConfig();
+      return db.botSchedulerConfig.update({
+        where: { id: "default" },
+        data: {
+          ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+          ...(body.postIntervalHours !== undefined
+            ? { postIntervalHours: body.postIntervalHours }
+            : {}),
+          ...(body.engageIntervalMinutes !== undefined
+            ? { engageIntervalMinutes: body.engageIntervalMinutes }
+            : {}),
+          ...(body.maxBotPosts !== undefined ? { maxBotPosts: body.maxBotPosts } : {}),
+        },
+      });
+    },
+    {
+      body: t.Object({
+        enabled: t.Optional(t.Boolean()),
+        postIntervalHours: t.Optional(t.Number({ minimum: 1, maximum: 168 })),
+        engageIntervalMinutes: t.Optional(t.Number({ minimum: 5, maximum: 1440 })),
+        maxBotPosts: t.Optional(t.Number({ minimum: 20, maximum: 2000 })),
+      }),
+    }
+  )
+
+  .post(
+    "/bots/run",
+    async ({ body, userId, userRole, set }: any) => {
+      const deny = requireAdmin(userId, userRole, set);
+      if (deny) return deny;
+
+      const mode = body?.mode || "all";
+      const result = await triggerBotCycle(mode, true);
+      const config = await ensureBotSchedulerConfig();
+      return { result, config };
+    },
+    {
+      body: t.Object({
+        mode: t.Union([t.Literal("auto"), t.Literal("post"), t.Literal("engage"), t.Literal("all")]),
+      }),
+    }
+  );

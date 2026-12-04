@@ -7,7 +7,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({
+export const pool = new Pool({
   connectionString,
   max: 10,              // max connections in pool
   idleTimeoutMillis: 30000,
@@ -63,4 +63,9 @@ export function invalidateCache(prefix: string) {
       if (idx !== -1) cacheKeys.splice(idx, 1);
     }
   }
+}
+
+export async function closeDb(): Promise<void> {
+  await db.$disconnect();
+  await pool.end();
 }

@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Shield, Users, FileText, MessageSquare, Compass, Flag, RefreshCw, ArrowLeft } from 'lucide-react'
+import { Shield, Users, FileText, MessageSquare, Compass, Flag, RefreshCw, ArrowLeft, Bot } from 'lucide-react'
 import { useAdminDashboard } from './use-admin-dashboard'
 import { AdminReportsTab } from './admin-reports-tab'
 import { AdminUsersTab } from './admin-users-tab'
 import { AdminCommunitiesTab } from './admin-communities-tab'
+import { AdminBotsTab } from './admin-bots-tab'
 
 export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenProfile, onOpenSubreddit, onDataChanged }) {
   const isAdmin = user?.role === 'ADMIN'
@@ -15,6 +16,7 @@ export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenPro
     reports,
     users,
     subreddits,
+    botData,
     loading,
     reportFilter,
     setReportFilter,
@@ -26,6 +28,8 @@ export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenPro
     handleToggleUserRole,
     handleDeleteUser,
     handleDeleteSubreddit,
+    handleSaveBotConfig,
+    handleRunBots,
   } = useAdminDashboard({ isAdmin, onDataChanged })
 
   if (!isAdmin) {
@@ -94,6 +98,9 @@ export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenPro
         <button type="button" className={tab === 'communities' ? 'active' : ''} onClick={() => setTab('communities')}>
           <Compass size={14} /> Communities ({subreddits.length})
         </button>
+        <button type="button" className={tab === 'bots' ? 'active' : ''} onClick={() => setTab('bots')}>
+          <Bot size={14} /> Bots ({botData?.bots?.length ?? 0})
+        </button>
       </div>
 
       {tab === 'reports' && (
@@ -125,6 +132,15 @@ export default function AdminDashboard({ user, onBack, onOpenPostById, onOpenPro
           subreddits={subreddits}
           onOpenSubreddit={onOpenSubreddit}
           onDeleteSubreddit={handleDeleteSubreddit}
+        />
+      )}
+
+      {tab === 'bots' && (
+        <AdminBotsTab
+          botData={botData}
+          onSaveConfig={handleSaveBotConfig}
+          onRunCycle={handleRunBots}
+          onOpenProfile={onOpenProfile}
         />
       )}
     </motion.div>

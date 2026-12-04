@@ -3175,6 +3175,79 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
   border-color: var(--red);
 }
 
+.admin-btn.primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.admin-bot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(92, 124, 250, 0.14);
+  color: var(--primary);
+}
+
+.admin-bots-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .admin-bots-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-bot-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.admin-bots-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 540px) {
+  .admin-bots-inputs {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-bots-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.admin-bots-inputs input {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
 .spin {
   animation: spinAnim 0.8s linear infinite;
 }

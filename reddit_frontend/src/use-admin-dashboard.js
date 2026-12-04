@@ -14,6 +14,7 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
   const [reports, setReports] = useState([])
   const [users, setUsers] = useState([])
   const [subreddits, setSubreddits] = useState([])
+  const [botData, setBotData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [reportFilter, setReportFilter] = useState('pending')
   const [userSearch, setUserSearch] = useState('')
@@ -23,16 +24,18 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
     setLoading(true)
     try {
       const headers = bearer()
-      const [sRes, rRes, uRes, cRes] = await Promise.all([
+      const [sRes, rRes, uRes, cRes, bRes] = await Promise.all([
         fetch(`${API}/admin/stats`, { headers }),
         fetch(`${API}/admin/reports?status=all`, { headers }),
         fetch(`${API}/admin/users`, { headers }),
         fetch(`${API}/admin/subreddits`, { headers }),
+        fetch(`${API}/admin/bots`, { headers }),
       ])
       if (sRes.ok) setStats(await sRes.json())
       if (rRes.ok) setReports(await rRes.json())
       if (uRes.ok) setUsers(await uRes.json())
       if (cRes.ok) setSubreddits(await cRes.json())
+      if (bRes.ok) setBotData(await bRes.json())
     } catch {
       toast.error('Failed to load admin data')
     } finally {
@@ -139,11 +142,50 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
     }
   }
 
+  const handleSaveBotConfig = async (payload) => {
+    const tid = toast.loading('Saving bot schedule...')
+    try {
+      const res = await fetch(`${API}/admin/bots/config`, {
+        method: 'PATCH',
+        headers: bearerJson(),
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to update schedule')
+      toast.success('Bot schedule updated', { id: tid })
+      await fetchAllAdminData()
+    } catch (e) {
+      toast.error(e.message, { id: tid })
+    }
+  }
+
+  const handleRunBots = async (mode) => {
+    const tid = toast.loading(`Running bot cycle (${mode})...`)
+    try {
+      const res = await fetch(`${API}/admin/bots/run`, {
+        method: 'POST',
+        headers: bearerJson(),
+        body: JSON.stringify({ mode }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Bot run failed')
+      const postMsg = data.result?.postResult?.executed ? `1 post (${data.result.postResult.subreddit})` : ''
+      const eng = data.result?.engageResult
+      const engMsg = eng?.executed ? `${eng.commentsCreated} comment, ${eng.votesCreated} votes (${eng.upVotes}↑/${eng.downVotes}↓)` : ''
+      toast.success([postMsg, engMsg].filter(Boolean).join(' · ') || 'Cycle completed', { id: tid })
+      await fetchAllAdminData()
+      onDataChanged?.()
+    } catch (e) {
+      toast.error(e.message, { id: tid })
+    }
+  }
+
   return {
     stats,
     reports,
     users,
     subreddits,
+    botData,
     loading,
     reportFilter,
     setReportFilter,
@@ -155,5 +197,7 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
     handleToggleUserRole,
     handleDeleteUser,
     handleDeleteSubreddit,
+    handleSaveBotConfig,
+    handleRunBots,
   }
 }

@@ -51,6 +51,7 @@ export function AdminUsersTab({
                     <div className="admin-row-title">
                       <span>u/{u.username}</span>
                       <span className={`role-badge ${u.role === 'ADMIN' ? 'admin' : 'user'}`}>{u.role}</span>
+                      {u.isBot && <span className="admin-bot-pill">BOT</span>}
                       {isSelf && <span className="admin-self-tag">You</span>}
                     </div>
                     <div className="admin-row-sub">

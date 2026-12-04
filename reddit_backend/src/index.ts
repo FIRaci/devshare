@@ -10,10 +10,12 @@ import { reportRoutes } from "./routes/reports";
 import { notificationRoutes } from "./routes/notifications";
 import { uploadRoutes } from "./routes/upload";
 import { adminRoutes } from "./routes/admin";
+import { botRoutes } from "./routes/bots";
 import { db } from "./db";
 import { authGuard } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
 import { ensureDefaultSeed } from "./bootstrap-seed";
+import { startBotScheduler } from "./bots/bot-scheduler";
 
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomUUID();
 
@@ -26,7 +28,8 @@ const apiRouter = new Elysia({ prefix: "/api" })
   .use(reportRoutes)
   .use(notificationRoutes)
   .use(uploadRoutes)
-  .use(adminRoutes);
+  .use(adminRoutes)
+  .use(botRoutes);
 
 const app = new Elysia()
   .onRequest(({ request, set }) => {
@@ -64,13 +67,15 @@ const app = new Elysia()
   .use(notificationRoutes)
   .use(uploadRoutes)
   .use(adminRoutes)
+  .use(botRoutes)
   .listen({ port: Number(process.env.PORT) || 3001, hostname: "0.0.0.0" });
 
 db.$connect().then(async () => {
   console.log("Database connected");
   try {
     await ensureDefaultSeed();
-    console.log("Default admin and starter seed verified");
+    console.log("Default admin, bot personas, and rich catalog verified");
+    startBotScheduler();
   } catch (err) {
     console.error("Bootstrap seed failed:", err);
   }
