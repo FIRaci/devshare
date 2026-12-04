@@ -6,23 +6,34 @@ export interface VectorScore {
 }
 
 /**
- * Formats a numeric vector array into a pgvector literal string: '[0.1,0.2,...]'.
+ * Computes exact cosine similarity between two numeric vectors.
+ * Returns 0 if either vector is empty, mismatched in length, or zero-norm.
  */
-function toPgVectorLiteral(vector: number[]): string {
-  return `[${vector.join(",")}]`;
+export function cosineSimilarity(a: number[], b: number[]): number {
+  if (a.length === 0 || a.length !== b.length) return 0;
+
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    const va = a[i];
+    const vb = b[i];
+    dot += va * vb;
+    normA += va * va;
+    normB += vb * vb;
+  }
+
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  if (denom === 0 || !Number.isFinite(denom)) return 0;
+  return dot / denom;
 }
 
 /**
- * Ensures the pgvector extension and HNSW cosine index exist.
- * Safe to call multiple times (idempotent).
+ * Verifies the PostEmbedding table is accessible.
+ * Safe and extension-free (uses standard PostgreSQL Float[] storage).
  */
 export async function ensureVectorIndex(): Promise<void> {
-  await db.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS vector;`);
-  await db.$executeRawUnsafe(`
-    CREATE INDEX IF NOT EXISTS post_embedding_hnsw_idx
-    ON "PostEmbedding"
-    USING hnsw (embedding vector_cosine_ops);
-  `);
+  await db.postEmbedding.count();
 }
 
 /**
@@ -33,49 +44,44 @@ export async function upsertPostEmbedding(
   vector: number[],
   contentHash: string
 ): Promise<void> {
-  const vecLiteral = toPgVectorLiteral(vector);
-  await db.$executeRawUnsafe(
-    `
-    INSERT INTO "PostEmbedding" ("postId", "embedding", "contentHash", "updatedAt")
-    VALUES ($1, $2::vector, $3, NOW())
-    ON CONFLICT ("postId")
-    DO UPDATE SET
-      "embedding" = EXCLUDED."embedding",
-      "contentHash" = EXCLUDED."contentHash",
-      "updatedAt" = NOW();
-    `,
-    postId,
-    vecLiteral,
-    contentHash
-  );
+  await db.postEmbedding.upsert({
+    where: { postId },
+    create: {
+      postId,
+      embedding: vector,
+      contentHash,
+    },
+    update: {
+      embedding: vector,
+      contentHash,
+    },
+  });
 }
 
 /**
- * Computes cosine similarity (1 - cosine_distance) between a query vector
- * and the stored embeddings of a specific list of candidate postIds.
+ * Computes cosine similarity between a query vector and the stored embeddings
+ * of a specific list of candidate postIds, sorted descending.
  */
 export async function scoreCandidatesByVector(
   queryVector: number[],
   candidateIds: string[]
 ): Promise<VectorScore[]> {
-  if (candidateIds.length === 0) return [];
+  if (candidateIds.length === 0 || queryVector.length === 0) return [];
 
-  const vecLiteral = toPgVectorLiteral(queryVector);
-  const rows = await db.$queryRawUnsafe<Array<{ postId: string; similarity: number }>>(
-    `
-    SELECT
-      "postId",
-      1 - ("embedding" <=> $1::vector) AS similarity
-    FROM "PostEmbedding"
-    WHERE "postId" = ANY($2::text[])
-    ORDER BY similarity DESC;
-    `,
-    vecLiteral,
-    candidateIds
-  );
+  const rows = await db.postEmbedding.findMany({
+    where: { postId: { in: candidateIds } },
+    select: { postId: true, embedding: true },
+  });
 
-  return rows.map((r) => ({
-    postId: r.postId,
-    similarity: Number(r.similarity),
-  }));
+  const scores: VectorScore[] = [];
+  for (const row of rows) {
+    if (!row.embedding || row.embedding.length !== queryVector.length) continue;
+    const similarity = cosineSimilarity(queryVector, row.embedding);
+    if (Number.isFinite(similarity)) {
+      scores.push({ postId: row.postId, similarity });
+    }
+  }
+
+  scores.sort((a, b) => b.similarity - a.similarity);
+  return scores;
 }

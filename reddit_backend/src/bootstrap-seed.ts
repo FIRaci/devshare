@@ -22,19 +22,24 @@ export async function ensureDefaultSeed() {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@devshare.dev").trim();
   const adminPassword = process.env.ADMIN_PASSWORD || "password123";
 
-  const existingUser = await prisma.user.findUnique({ where: { username: adminUsername } });
+  const existingUser = await prisma.user.findFirst({
+    where: { OR: [{ username: adminUsername }, { email: adminEmail }] },
+  });
   const hashedPassword = existingUser ? existingUser.password : await Bun.password.hash(adminPassword);
 
-  const adminUser = await prisma.user.upsert({
-    where: { username: adminUsername },
-    update: { role: "ADMIN" },
-    create: {
-      username: adminUsername,
-      email: adminEmail,
-      password: hashedPassword,
-      role: "ADMIN",
-    },
-  });
+  const adminUser = existingUser
+    ? await prisma.user.update({
+        where: { id: existingUser.id },
+        data: { role: "ADMIN" },
+      })
+    : await prisma.user.create({
+        data: {
+          username: adminUsername,
+          email: adminEmail,
+          password: hashedPassword,
+          role: "ADMIN",
+        },
+      });
 
   const subs = await Promise.all(
     SAMPLE_COMMUNITIES.map((c) =>

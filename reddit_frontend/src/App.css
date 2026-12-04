@@ -877,6 +877,21 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
   .feed-area { padding: 0; }
   .modal { width: 95vw; max-height: 90vh; }
   .user-menu-wrap { margin-left: auto; }
+  .post-card, .post-body, .feed-post-content-shell { min-width: 0; }
+}
+
+@media (max-width: 540px) {
+  .navbar { padding: 0 10px; gap: 6px; }
+  .mobile-menu-btn { margin-right: 2px; padding: 4px; }
+  .brand .logo-word { font-size: 15px; }
+  .nav-actions { gap: 4px; min-width: 0; }
+  .icon-btn { width: 30px; height: 30px; }
+  .user-chip { padding: 4px 6px; gap: 4px; }
+  .user-chip > span { display: none; }
+  .nav-role-badge { display: none; }
+  .create-btn { padding: 6px 10px; font-size: 12px; }
+  .post-card { overflow-x: hidden; max-width: 100%; }
+  .code-block-viewer, .cb-body { max-width: 100%; overflow-x: auto; }
 }
 
 .mobile-menu-btn { display: none; background: none; border: none; color: var(--text); padding: 8px; margin-right: 8px; cursor: pointer; }

@@ -10,7 +10,7 @@ import { ensureVectorIndex, upsertPostEmbedding } from "../utils/vector-db";
 const BATCH_SIZE = 16;
 
 async function main() {
-  console.log("[backfill] Ensuring pgvector extension and HNSW index...");
+  console.log("[backfill] Checking PostEmbedding table...");
   await ensureVectorIndex();
 
   const posts = await db.post.findMany({
@@ -18,9 +18,9 @@ async function main() {
     orderBy: { createdAt: "desc" },
   });
 
-  const existingRows = await db.$queryRawUnsafe<
-    Array<{ postId: string; contentHash: string }>
-  >(`SELECT "postId", "contentHash" FROM "PostEmbedding";`);
+  const existingRows = await db.postEmbedding.findMany({
+    select: { postId: true, contentHash: true },
+  });
   const existingHashes = new Map(existingRows.map((r) => [r.postId, r.contentHash]));
 
   const pending: Array<{ id: string; text: string; hash: string }> = [];

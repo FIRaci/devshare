@@ -85,11 +85,11 @@ model Post {
 }
 
 model PostEmbedding {
-  postId      String                      @id
-  post        Post                        @relation(fields: [postId], references: [id], onDelete: Cascade)
-  embedding   Unsupported("vector(1024)")
+  postId      String   @id
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  embedding   Float[]
   contentHash String
-  updatedAt   DateTime                    @updatedAt
+  updatedAt   DateTime @updatedAt
 }
 
 model Comment {
