@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { Compass, Search, Users, MessageSquare, Check, Plus, Flag, Star, Crown } from 'lucide-react'
+import { Compass, Search, Users, MessageSquare, Check, Plus, Flag, Star, Crown, Lock, Clock } from 'lucide-react'
 import { COMMUNITY_CATEGORY_LIST, getCategoryLabel } from './community-categories'
 
 const THEME_PRESETS = [
@@ -41,6 +41,7 @@ const EXPLORE_PILLS = [
 const ExploreCommunities = React.memo(function ExploreCommunities({
   subreddits = [],
   joinedSubs = new Set(),
+  pendingJoinSubs = new Set(),
   favoriteSubs = new Set(),
   currentUserId = null,
   onJoinToggle,
@@ -191,6 +192,16 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                   </div>
                   <div className="discord-card-meta">
                     <span className="discord-card-tag">{getCategoryLabel(sub.category)}</span>
+                    {sub.isPrivate && (
+                      <span className="discord-owned-badge" title="Hidden private community">
+                        <Lock size={11} /> Private
+                      </span>
+                    )}
+                    {sub.joinPolicy === 'APPROVAL_REQUIRED' && (
+                      <span className="discord-owned-badge" title="Requires moderator approval to join">
+                        Selective
+                      </span>
+                    )}
                     {isOwned && (
                       <span className="discord-owned-badge" title="Created by you">
                         <Crown size={11} /> Owned
@@ -233,16 +244,28 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                 </div>
 
                 <div className="discord-card-footer" style={{ display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className={`discord-join-btn ${isJoined ? 'joined' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onJoinToggle(sub.name)
-                    }}
-                  >
-                    {isJoined ? <><Check size={14} /> Joined</> : <><Plus size={14} /> Join</>}
-                  </button>
+                  {(() => {
+                    const isPending = !isJoined && pendingJoinSubs.has(sub.name)
+                    const isSelective = sub.joinPolicy === 'APPROVAL_REQUIRED'
+                    return (
+                      <button
+                        type="button"
+                        className={`discord-join-btn ${isJoined ? 'joined' : isPending ? 'pending' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onJoinToggle(sub.name)
+                        }}
+                      >
+                        {isJoined
+                          ? <><Check size={14} /> Joined</>
+                          : isPending
+                            ? <><Clock size={14} /> Pending</>
+                            : isSelective
+                              ? <><Plus size={14} /> Apply</>
+                              : <><Plus size={14} /> Join</>}
+                      </button>
+                    )
+                  })()}
                   <button
                     type="button"
                     className={`discord-fav-btn ${isFavorited ? 'active' : ''}`}

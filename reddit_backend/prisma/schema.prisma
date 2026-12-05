@@ -17,6 +17,17 @@ enum PostStatus {
   REJECTED
 }
 
+enum CommunityJoinPolicy {
+  OPEN
+  APPROVAL_REQUIRED
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id          String   @id @default(cuid())
   username    String   @unique
@@ -47,20 +58,25 @@ model User {
   subscriptions          Subscription[]
   favoriteCommunities    CommunityFavorite[]
   memberStates           CommunityMemberState[]
+  joinRequests           CommunityJoinRequest[]
   notificationsReceived  Notification[] @relation("UserNotifications")
   notificationsTriggered Notification[] @relation("NotificationActor")
   bookmarks              Bookmark[]
 }
 
 model Subreddit {
-  id                  String   @id @default(cuid())
-  name                String   @unique
+  id                  String              @id @default(cuid())
+  name                String              @unique
   description         String?
-  category            String   @default("general")
-  tags                String[] @default([])
-  requirePostApproval Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  category            String              @default("general")
+  tags                String[]            @default([])
+  requirePostApproval Boolean             @default(false)
+  isPrivate           Boolean             @default(false)
+  joinPolicy          CommunityJoinPolicy @default(OPEN)
+  rules               Json?
+  joinQuestions       String[]            @default([])
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   creatorId String?
   creator   User?   @relation("SubredditCreator", fields: [creatorId], references: [id])
@@ -70,6 +86,7 @@ model Subreddit {
   subscribers  Subscription[]
   favoritedBy  CommunityFavorite[]
   memberStates CommunityMemberState[]
+  joinRequests CommunityJoinRequest[]
 }
 
 model Post {
@@ -225,6 +242,28 @@ enum NotificationType {
   POST_PENDING_APPROVAL
   POST_APPROVED
   POST_REJECTED
+  JOIN_REQUEST_RECEIVED
+  JOIN_REQUEST_APPROVED
+  JOIN_REQUEST_REJECTED
+}
+
+model CommunityJoinRequest {
+  id            String            @id @default(cuid())
+  subredditId   String
+  subreddit     Subreddit         @relation(fields: [subredditId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status        JoinRequestStatus @default(PENDING)
+  answers       Json?
+  rulesAccepted Boolean           @default(false)
+  note          String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([subredditId, userId])
+  @@index([subredditId, status, createdAt])
 }
 
 model Notification {

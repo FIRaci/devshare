@@ -8,14 +8,30 @@ import { normalizeTag, normalizeTags } from "../utils/tag-helper";
 import { getEffectiveMemberState } from "../utils/community-moderation";
 
 export const postRoutes = new Elysia({ prefix: "/posts" })
-  // GET all post + community tags with counts
-  .get("/tags", async () => {
-    const cached = getCached<any>("tags:all");
-    if (cached) return cached;
+  // GET all post + community tags with counts (excluding hidden communities from unauthorized callers)
+  .get("/tags", async ({ userId, userRole }: any) => {
+    if (!userId) {
+      const cached = getCached<any>("tags:public");
+      if (cached) return cached;
+    }
+
+    const subWhere =
+      userRole === "ADMIN"
+        ? {}
+        : userId
+          ? {
+              OR: [
+                { isPrivate: false },
+                { creatorId: userId },
+                { moderators: { some: { id: userId } } },
+                { subscribers: { some: { userId } } },
+              ],
+            }
+          : { isPrivate: false };
 
     const [posts, subs] = await Promise.all([
-      db.post.findMany({ where: { status: "APPROVED" }, select: { tags: true } }),
-      db.subreddit.findMany({ select: { tags: true } }),
+      db.post.findMany({ where: { status: "APPROVED", subreddit: subWhere }, select: { tags: true } }),
+      db.subreddit.findMany({ where: subWhere, select: { tags: true } }),
     ]);
 
     const counts = new Map<string, { tag: string; postCount: number; communityCount: number }>();
@@ -41,37 +57,72 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     const list = Array.from(counts.values()).sort(
       (a, b) => (b.postCount + b.communityCount) - (a.postCount + a.communityCount) || b.postCount - a.postCount
     );
-    setCache("tags:all", list, 15000);
+    if (!userId) setCache("tags:public", list, 15000);
     return list;
   })
 
-  // GET posts with optional sort, order, q, tag, and subreddit filtering
-  .get("/", async ({ query }: { query: { sort?: string; order?: string; q?: string; subreddit?: string; tag?: string } }) => {
+  // GET posts with optional sort, order, q, tag, and subreddit filtering (respecting private communities)
+  .get("/", async ({ query, userId, userRole }: { query: { sort?: string; order?: string; q?: string; subreddit?: string; tag?: string }; userId?: string | null; userRole?: string | null }) => {
     const sort = query.sort || 'new';
     const order = (query.order === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc';
     const q = (query.q || '').trim();
     const subreddit = (query.subreddit || '').trim();
     const tag = normalizeTag(query.tag || '');
 
-    const cacheKey = `posts:${subreddit || 'all'}:${tag || 'all'}:${sort}:${order}:${q}`;
-    const cached = getCached<any>(cacheKey);
-    if (cached) return cached;
+    if (!userId) {
+      const cacheKey = `posts:pub:${subreddit || 'all'}:${tag || 'all'}:${sort}:${order}:${q}`;
+      const cached = getCached<any>(cacheKey);
+      if (cached) return cached;
+    }
+
+    let visiblePrivateSubIds = new Set<string>();
+    if (userId && userRole !== "ADMIN") {
+      const visiblePriv = await db.subreddit.findMany({
+        where: {
+          isPrivate: true,
+          OR: [
+            { creatorId: userId },
+            { moderators: { some: { id: userId } } },
+            { subscribers: { some: { userId } } },
+          ],
+        },
+        select: { id: true },
+      });
+      visiblePrivateSubIds = new Set(visiblePriv.map((s) => s.id));
+    }
+
+    const subFilter =
+      userRole === "ADMIN"
+        ? (subreddit ? { name: subreddit } : undefined)
+        : {
+            ...(subreddit ? { name: subreddit } : {}),
+            ...(userId
+              ? {
+                  OR: [
+                    { isPrivate: false },
+                    ...(visiblePrivateSubIds.size > 0 ? [{ id: { in: Array.from(visiblePrivateSubIds) } }] : []),
+                  ],
+                }
+              : { isPrivate: false }),
+          };
 
     const where: any = { status: "APPROVED" };
-    if (subreddit) {
-      where.subreddit = { name: subreddit };
-    }
-    if (tag) {
-      where.tags = { has: tag };
-    }
+    if (subFilter) where.subreddit = subFilter;
+    if (tag) where.tags = { has: tag };
+
     let posts: any[] = [];
     if (q) {
-      const ranked = await searchPostIdsHybrid(q, { subreddit, tag });
+      const ranked = await searchPostIdsHybrid(q, {
+        subreddit,
+        tag,
+        visiblePrivateSubIds,
+        includeAllPrivate: userRole === "ADMIN",
+      });
       if (ranked.length > 0) {
         const rankedIds = ranked.map((r) => r.postId);
         const rankOrder = new Map(rankedIds.map((id, idx) => [id, idx]));
         const fetched = await db.post.findMany({
-          where: { id: { in: rankedIds }, status: "APPROVED" },
+          where: { id: { in: rankedIds }, status: "APPROVED", ...(subFilter ? { subreddit: subFilter } : {}) },
           include: {
             author: {
               select: { id: true, username: true, karma: true, avatarColor: true, avatarUrl: true }
@@ -93,7 +144,10 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         fetched.sort((a, b) => (rankOrder.get(a.id) ?? 999) - (rankOrder.get(b.id) ?? 999));
         posts = fetched;
       }
-      setCache(cacheKey, posts, 8000);
+      if (!userId) {
+        const cacheKey = `posts:pub:${subreddit || 'all'}:${tag || 'all'}:${sort}:${order}:${q}`;
+        setCache(cacheKey, posts, 8000);
+      }
       return posts;
     }
 
@@ -137,7 +191,10 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       });
     }
 
-    setCache(cacheKey, posts, 8000);
+    if (!userId) {
+      const cacheKey = `posts:pub:${subreddit || 'all'}:${tag || 'all'}:${sort}:${order}:${q}`;
+      setCache(cacheKey, posts, 8000);
+    }
     return posts;
   })
 
@@ -200,6 +257,23 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     if (!post) {
       set.status = 404;
       return { error: "Post not found" };
+    }
+    if (post.subreddit.isPrivate) {
+      const isMod = post.subreddit.moderators.some((m) => m.id === userId);
+      const isSub = userId
+        ? Boolean(
+            await db.subscription.findUnique({
+              where: { userId_subredditId: { userId, subredditId: post.subredditId } },
+            })
+          )
+        : false;
+      const hasSubAccess =
+        Boolean(userId) &&
+        (userRole === "ADMIN" || post.subreddit.creatorId === userId || isMod || isSub);
+      if (!hasSubAccess) {
+        set.status = 403;
+        return { error: "This post belongs to a private community" };
+      }
     }
     if (post.status !== "APPROVED") {
       const isMod = post.subreddit.moderators.some((m) => m.id === userId);

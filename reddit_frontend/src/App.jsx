@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -12,6 +12,7 @@ import { TagsDirectoryPage } from './tags-directory-page'
 import CreatePostModal from './CreatePostModal'
 import CreateCommunityModal from './create-community-modal'
 import SubSettingsModal from './sub-settings-modal'
+import JoinCommunityModal from './join-community-modal'
 import ActionModal from './action-modal'
 import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
@@ -298,6 +299,9 @@ export default function App() {
   const [selectedPost,setSelectedPost]=useState(null)
   const [profileUser,setProfileUser]=useState(null)
   const [joinedSubs,setJoinedSubs]=useState(new Set())
+  const [pendingJoinSubs,setPendingJoinSubs]=useState(new Set())
+  const [joinModalSub, setJoinModalSub] = useState(null)
+  const [joinSubmitting, setJoinSubmitting] = useState(false)
   const [favoriteSubs,setFavoriteSubs]=useState(new Set())
   const [collapsedGroups, setCollapsedGroups] = useState({ owned: false, favorites: false, joined: false, discover: false })
   const [prevUser, setPrevUser] = useState(user)
@@ -333,6 +337,8 @@ export default function App() {
   const [showAccountSettings, setShowAccountSettings] = useState(false)
   const [settingsTab, setSettingsTab] = useState('info')
   const [pendingSubCount, setPendingSubCount] = useState(0)
+  const [pendingAppsCount, setPendingAppsCount] = useState(0)
+  const [selectedSubDetail, setSelectedSubDetail] = useState(null)
 
   const deferredSearch = useDeferredValue(searchQuery)
 
@@ -372,7 +378,7 @@ export default function App() {
       if (selectedSub) params.set('subreddit', selectedSub)
       if (selectedTag) params.set('tag', selectedTag)
 
-      const res = await fetch(`${API}/posts?${params.toString()}`)
+      const res = await fetch(`${API}/posts?${params.toString()}`, { headers: { ...bearer() } })
       if (res.ok) {
         const data = await res.json()
         setPosts(data)
@@ -386,7 +392,7 @@ export default function App() {
       setFeedLoading(false)
       setLoading(false)
     }
-  }, [selectedSub, selectedTag, sortBy, sortDesc, deferredSearch])
+  }, [selectedSub, selectedTag, sortBy, sortDesc, deferredSearch, user])
 
   const fetchAll = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true)
@@ -394,9 +400,13 @@ export default function App() {
       const favPromise = user
         ? fetch(`${API}/subreddits/favorites`, { headers: { ...bearer() } })
         : Promise.resolve(null)
-      const [sr, favRes] = await Promise.all([
-        fetch(`${API}/subreddits`),
+      const reqPromise = user
+        ? fetch(`${API}/subreddits/my-join-requests`, { headers: { ...bearer() } })
+        : Promise.resolve(null)
+      const [sr, favRes, reqRes] = await Promise.all([
+        fetch(`${API}/subreddits`, { headers: { ...bearer() } }),
         favPromise,
+        reqPromise,
         fetchPosts(false)
       ])
       if (sr.ok) {
@@ -409,6 +419,14 @@ export default function App() {
         setFavoriteSubs(new Set((favRows || []).map(f => f.name).filter(Boolean)))
       } else if (!user) {
         setFavoriteSubs(new Set())
+      }
+      if (reqRes?.ok) {
+        const reqRows = await reqRes.json()
+        setPendingJoinSubs(
+          new Set((reqRows || []).filter(r => r.status === 'PENDING' && r.name).map(r => r.name))
+        )
+      } else if (!user) {
+        setPendingJoinSubs(new Set())
       }
     } catch {
       // Ignored
@@ -525,7 +543,7 @@ export default function App() {
 
   const navOpenPostById = useCallback(async (postId) => {
     try {
-      const r = await fetch(`${API}/posts/${postId}`)
+      const r = await fetch(`${API}/posts/${postId}`, { headers: { ...bearer() } })
       if (r.ok) {
         const d = await r.json()
         if (d && !d.error) navPost(d)
@@ -582,7 +600,7 @@ export default function App() {
     const pMatch = path.match(/^\/(?:p|post)\/([^/]+)/) || hash.match(/^#\/(?:p|post)\/([^/]+)/)
     if (pMatch) {
       const postId = pMatch[1]
-      fetch(`${API}/posts/${postId}`).then(r => r.json()).then(d => {
+      fetch(`${API}/posts/${postId}`, { headers: { ...bearer() } }).then(r => r.json()).then(d => {
         if (d && !d.error) {
           setSelectedPost(d)
           setSelectedSub(null)
@@ -623,31 +641,88 @@ export default function App() {
     }
   }, [syncRouteFromUrl])
 
-  const toggleJoin=async(n)=>{
+  const toggleJoin = async (n, joinPayload = null) => {
     if (!user) { setShowAuth(true); return; }
-    const sub = subreddits.find(s => s.name === n);
+    const sub = subreddits.find(s => s.name === n) || (selectedSubDetail?.name === n ? selectedSubDetail : null);
     if (!sub) return;
 
-    const prev = new Set(joinedSubs);
-    const nx = new Set(prev);
-    if(nx.has(n)) nx.delete(n); else nx.add(n);
-    setJoinedSubs(nx);
+    if (joinedSubs.has(n)) {
+      const prev = new Set(joinedSubs);
+      const nx = new Set(prev);
+      nx.delete(n);
+      setJoinedSubs(nx);
+      const oldSubs = user.subscriptions || [];
+      updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
+      try {
+        const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
+        if (!res.ok) throw new Error();
+        toast(`Left d/${n}`);
+        fetchAll();
+      } catch {
+        setJoinedSubs(prev);
+        updateUser({ subscriptions: oldSubs });
+        toast.error('Failed to leave community');
+      }
+      return;
+    }
 
-    const oldSubs = user.subscriptions || [];
-    const newSubs = nx.has(n) 
-      ? [...oldSubs, { subredditId: sub.id }] 
-      : oldSubs.filter(s => s.subredditId !== sub.id);
-    updateUser({ subscriptions: newSubs });
+    if (pendingJoinSubs.has(n)) {
+      const prevPend = new Set(pendingJoinSubs);
+      const nxPend = new Set(prevPend);
+      nxPend.delete(n);
+      setPendingJoinSubs(nxPend);
+      try {
+        const res = await fetch(`${API}/subreddits/${n}/join`, {
+          method: 'POST',
+          headers: { ...bearerJson() },
+          body: JSON.stringify({ cancelRequest: true })
+        });
+        if (!res.ok) throw new Error();
+        toast(`Withdrew join application for d/${n}`);
+        fetchAll(false);
+      } catch {
+        setPendingJoinSubs(prevPend);
+        toast.error('Failed to withdraw application');
+      }
+      return;
+    }
 
+    const needsGate = !joinPayload && (
+      sub.joinPolicy === 'APPROVAL_REQUIRED' ||
+      (Array.isArray(sub.rules) && sub.rules.length > 0) ||
+      (Array.isArray(sub.joinQuestions) && sub.joinQuestions.length > 0)
+    );
+    if (needsGate) {
+      setJoinModalSub(sub);
+      return;
+    }
+
+    setJoinSubmitting(true);
     try {
-      const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearer() } });
-      if (!res.ok) throw new Error();
-      toast(nx.has(n) ? `Joined d/${n}!` : `Left d/${n}`);
+      const res = await fetch(`${API}/subreddits/${n}/join`, {
+        method: 'POST',
+        headers: { ...bearerJson() },
+        body: JSON.stringify(joinPayload || {})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to join community');
+        return;
+      }
+      setJoinModalSub(null);
+      if (data.action === 'requested') {
+        setPendingJoinSubs(prev => new Set([...prev, n]));
+        toast.success(`Application submitted to d/${n}! Moderators will review it.`);
+      } else {
+        setJoinedSubs(prev => new Set([...prev, n]));
+        updateUser({ subscriptions: [...(user.subscriptions || []), { subredditId: sub.id }] });
+        toast.success(`Joined d/${n}!`);
+      }
       fetchAll();
     } catch {
-      setJoinedSubs(prev);
-      updateUser({ subscriptions: oldSubs });
-      toast.error('Failed to update subscription');
+      toast.error('Failed to update membership');
+    } finally {
+      setJoinSubmitting(false);
     }
   }
 
@@ -724,10 +799,28 @@ export default function App() {
 
   const displayPosts = posts
 
-  const selectedSubObj = useMemo(
-    () => (selectedSub ? subreddits.find(s => s.name === selectedSub) || null : null),
-    [subreddits, selectedSub]
-  )
+  const selectedSubObj = useMemo(() => {
+    if (!selectedSub) return null
+    return subreddits.find(s => s.name === selectedSub) || (selectedSubDetail?.name === selectedSub ? selectedSubDetail : null)
+  }, [subreddits, selectedSub, selectedSubDetail])
+
+  useEffect(() => {
+    if (!selectedSub) {
+      setSelectedSubDetail(null)
+      return
+    }
+    let active = true
+    fetch(`${API}/subreddits/${selectedSub}`, { headers: { ...bearer() } })
+      .then(async (res) => {
+        if (!res.ok) return null
+        return res.json()
+      })
+      .then((data) => {
+        if (active && data) setSelectedSubDetail(data)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [selectedSub, user])
 
   const isSelectedSubOwnerOrAdmin = Boolean(
     user &&
@@ -745,13 +838,21 @@ export default function App() {
   const refreshPendingSubCount = useCallback(async () => {
     if (!user || !selectedSub || !isSelectedSubModerator) {
       setPendingSubCount(0)
+      setPendingAppsCount(0)
       return
     }
     try {
-      const res = await fetch(`${API}/subreddits/${selectedSub}/pending-posts`, { headers: { ...bearer() } })
-      if (res.ok) {
-        const list = await res.json()
+      const [postRes, appRes] = await Promise.all([
+        fetch(`${API}/subreddits/${selectedSub}/pending-posts`, { headers: { ...bearer() } }),
+        fetch(`${API}/subreddits/${selectedSub}/join-requests`, { headers: { ...bearer() } })
+      ])
+      if (postRes.ok) {
+        const list = await postRes.json()
         setPendingSubCount(Array.isArray(list) ? list.length : 0)
+      }
+      if (appRes.ok) {
+        const apps = await appRes.json()
+        setPendingAppsCount(Array.isArray(apps) ? apps.length : 0)
       }
     } catch {
       // Ignored
@@ -769,7 +870,9 @@ export default function App() {
     }
     if (selectedSub) {
       if (!joinedSubs.has(selectedSub)) {
+        toast('Join this community before creating a post.')
         toggleJoin(selectedSub)
+        return
       }
       setShowCreatePost(true)
       return
@@ -870,7 +973,13 @@ export default function App() {
                               ? `Your post "${n.message || 'article'}" in ${n.subredditName ? `d/${n.subredditName}` : 'community'} was approved`
                               : n.type === 'POST_REJECTED'
                                 ? `Your post "${n.message || 'article'}" in ${n.subredditName ? `d/${n.subredditName}` : 'community'} was declined`
-                                : n.type === 'COMMENT_ON_POST'
+                                : n.type === 'JOIN_REQUEST_RECEIVED'
+                                  ? `${actorName} applied to join ${n.subredditName ? `d/${n.subredditName}` : 'your community'}`
+                                  : n.type === 'JOIN_REQUEST_APPROVED'
+                                    ? `Your request to join ${n.subredditName ? `d/${n.subredditName}` : 'community'} was approved!`
+                                    : n.type === 'JOIN_REQUEST_REJECTED'
+                                      ? `Your request to join ${n.subredditName ? `d/${n.subredditName}` : 'community'} was declined`
+                                      : n.type === 'COMMENT_ON_POST'
                                   ? `${actorName} commented on your post`
                                   : n.type === 'REPLY_TO_COMMENT'
                                     ? `${actorName} replied to your comment`
@@ -894,11 +1003,20 @@ export default function App() {
                               } else if (n.type === 'POST_PENDING_APPROVAL' && n.subredditName) {
                                 openSubApprovals(n.subredditName)
                                 setShowNotifs(false)
+                              } else if (n.type === 'JOIN_REQUEST_RECEIVED' && n.subredditName) {
+                                navSubreddit(n.subredditName)
+                                setSettingsTab('applications')
+                                setShowSubSettings(true)
+                                setShowNotifs(false)
+                              } else if (n.type === 'JOIN_REQUEST_APPROVED' && n.subredditName) {
+                                fetchAll(false)
+                                navSubreddit(n.subredditName)
+                                setShowNotifs(false)
                               } else if (n.type === 'POST_REJECTED' && n.subredditName) {
                                 navSubreddit(n.subredditName)
                                 setShowNotifs(false)
                               } else if (n.postId) {
-                                fetch(`${API}/posts/${n.postId}`).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
+                                fetch(`${API}/posts/${n.postId}`, { headers: { ...bearer() } }).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
                                 setShowNotifs(false)
                               } else if (n.subredditName) {
                                 navSubreddit(n.subredditName)
@@ -1038,6 +1156,7 @@ export default function App() {
                 key="explore"
                 subreddits={subreddits}
                 joinedSubs={joinedSubs}
+                pendingJoinSubs={pendingJoinSubs}
                 favoriteSubs={favoriteSubs}
                 currentUserId={user?.id}
                 onJoinToggle={toggleJoin}
@@ -1072,7 +1191,19 @@ export default function App() {
                   <div className="feed-header-title-wrap">
                     <h2>{selectedSub ? `d/${selectedSub}` : selectedTag ? `#${selectedTag}` : 'Home'}</h2>
                     {selectedSubObj && (
-                      <span className="community-category-chip">{getCategoryLabel(selectedSubObj.category)}</span>
+                      <>
+                        <span className="community-category-chip">{getCategoryLabel(selectedSubObj.category)}</span>
+                        {selectedSubObj.isPrivate && (
+                          <span className="community-category-chip" title="Hidden private community">
+                            <Lock size={11} /> Private
+                          </span>
+                        )}
+                        {selectedSubObj.joinPolicy === 'APPROVAL_REQUIRED' && (
+                          <span className="community-category-chip" title="Selective recruitment">
+                            Selective
+                          </span>
+                        )}
+                      </>
                     )}
                     {selectedTag && (
                       <button type="button" className="tag-clear-filter-btn" onClick={navHome}>
@@ -1082,6 +1213,24 @@ export default function App() {
                   </div>
                   {selectedSubObj && (
                     <div className="feed-header-sub-actions">
+                      {!isSelectedSubOwnerOrAdmin && (
+                        <button
+                          className="action-btn"
+                          style={{
+                            color: joinedSubs.has(selectedSub) ? 'var(--primary)' : pendingJoinSubs.has(selectedSub) ? '#F59E0B' : 'var(--text)',
+                            fontWeight: 700
+                          }}
+                          onClick={() => toggleJoin(selectedSub)}
+                        >
+                          {joinedSubs.has(selectedSub)
+                            ? <><Check size={13} /> Joined</>
+                            : pendingJoinSubs.has(selectedSub)
+                              ? <><Clock size={13} /> Pending</>
+                              : selectedSubObj.joinPolicy === 'APPROVAL_REQUIRED'
+                                ? <><UserPlus size={13} /> Apply</>
+                                : <><Plus size={13} /> Join</>}
+                        </button>
+                      )}
                       <button
                         className="action-btn"
                         style={{ color: favoriteSubs.has(selectedSub) ? '#F59E0B' : 'var(--text-2)' }}
@@ -1091,17 +1240,30 @@ export default function App() {
                         {favoriteSubs.has(selectedSub) ? 'Favorited' : 'Favorite'}
                       </button>
                       {isSelectedSubModerator && (
-                        <button
-                          className={`action-btn review-queue-btn ${pendingSubCount > 0 ? 'has-pending' : ''}`}
-                          onClick={() => {
-                            setSettingsTab('approvals')
-                            setShowSubSettings(true)
-                          }}
-                          title="Review pending posts in this community"
-                        >
-                          <ClipboardCheck size={14} /> Review Posts
-                          {pendingSubCount > 0 && <span className="review-queue-badge">{pendingSubCount}</span>}
-                        </button>
+                        <>
+                          <button
+                            className={`action-btn review-queue-btn ${pendingAppsCount > 0 ? 'has-pending' : ''}`}
+                            onClick={() => {
+                              setSettingsTab('applications')
+                              setShowSubSettings(true)
+                            }}
+                            title="Review membership applications"
+                          >
+                            <UserPlus size={14} /> Applications
+                            {pendingAppsCount > 0 && <span className="review-queue-badge">{pendingAppsCount}</span>}
+                          </button>
+                          <button
+                            className={`action-btn review-queue-btn ${pendingSubCount > 0 ? 'has-pending' : ''}`}
+                            onClick={() => {
+                              setSettingsTab('approvals')
+                              setShowSubSettings(true)
+                            }}
+                            title="Review pending posts in this community"
+                          >
+                            <ClipboardCheck size={14} /> Review Posts
+                            {pendingSubCount > 0 && <span className="review-queue-badge">{pendingSubCount}</span>}
+                          </button>
+                        </>
                       )}
                       {isSelectedSubOwnerOrAdmin && (
                         <>
@@ -1138,7 +1300,7 @@ export default function App() {
                     <button className={`sort-tab ${!sortDesc?'active':''}`} onClick={()=>setSortDesc(d=>!d)} title={sortDesc?'Descending':'Ascending'}><ArrowUpDown size={13}/></button>
                   </div>
                 </div>
-                {selectedSubObj && Array.isArray(selectedSubObj.tags) && selectedSubObj.tags.length > 0 && (
+                {selectedSubObj && Array.isArray(selectedSubObj.tags) && selectedSubObj.tags.length > 0 && !selectedSubDetail?.accessDenied && (
                   <div className="community-header-tags">
                     {selectedSubObj.tags.map(t => (
                       <button key={t} type="button" className="post-tag-pill clickable" onClick={() => navTag(t)}>
@@ -1147,28 +1309,82 @@ export default function App() {
                     ))}
                   </div>
                 )}
-                <div className="create-stub" onClick={handleOpenCreatePost}>
-                  <div className="stub-avatar" style={{background: user?.avatarUrl ? 'transparent' : (user?.avatarColor ?? 'var(--primary)'), overflow: 'hidden'}}>{user?.avatarUrl ? <img src={user.avatarUrl} style={{width:'100%',height:'100%',objectFit:'cover'}} alt=""/> : (user?user.username[0].toUpperCase():'?')}</div>
-                  <div className="stub-input">{user ? (selectedSub ? `Post in d/${selectedSub}...` : "What's on your mind?") : 'Log in to post...'}</div>
-                  <button className="stub-btn"><Plus size={15}/></button>
-                </div>
-                {loading
-                  ?<div className="skeleton-list">{[1,2,3].map(n=><div key={n} className="skeleton"/>)}</div>
-                  :displayPosts.length===0
-                    ?<div className="empty-feed"><LayoutGrid size={40}/><p>No posts found</p><button className="btn-post" onClick={handleOpenCreatePost}>Create first post</button></div>
-                    :(
-                      <>
-                        {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/> )}
-                        {displayPosts.length > visibleCount && (
-                          <div style={{display:'flex',justifyContent:'center',padding:'18px 0'}}>
-                            <button className="btn-outline" onClick={()=>setVisibleCount(c=>c+20)}>
-                              Load more posts ({displayPosts.length - visibleCount} remaining)
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )
-                }
+                {selectedSubObj && Array.isArray(selectedSubObj.rules) && selectedSubObj.rules.length > 0 && !selectedSubDetail?.accessDenied && (
+                  <div className="community-rules-card">
+                    <div className="community-rules-card-head">
+                      <BookOpen size={14} />
+                      <span>Community Rules ({selectedSubObj.rules.length})</span>
+                    </div>
+                    <ol className="community-rules-inline-list">
+                      {selectedSubObj.rules.map((r, i) => (
+                        <li key={r.id || i}>
+                          <strong>{r.title}</strong>
+                          {r.description && <span> — {r.description}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+                {selectedSub && selectedSubDetail?.accessDenied ? (
+                  <div className="private-community-gate">
+                    <div className="private-gate-icon"><Lock size={28} /></div>
+                    <h3>d/{selectedSub} is a Private Community</h3>
+                    <p>{selectedSubDetail.description || 'Posts, members, and tags are hidden until you join.'}</p>
+                    {Array.isArray(selectedSubDetail.rules) && selectedSubDetail.rules.length > 0 && (
+                      <div className="community-rules-card" style={{ width: '100%', textAlign: 'left', marginTop: 12 }}>
+                        <div className="community-rules-card-head">
+                          <BookOpen size={14} />
+                          <span>Rules to follow ({selectedSubDetail.rules.length})</span>
+                        </div>
+                        <ol className="community-rules-inline-list">
+                          {selectedSubDetail.rules.map((r, i) => (
+                            <li key={r.id || i}>
+                              <strong>{r.title}</strong>
+                              {r.description && <span> — {r.description}</span>}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-post"
+                      style={{ marginTop: 14 }}
+                      onClick={() => toggleJoin(selectedSub)}
+                    >
+                      {pendingJoinSubs.has(selectedSub)
+                        ? 'Withdraw Pending Application'
+                        : selectedSubDetail.joinPolicy === 'APPROVAL_REQUIRED'
+                          ? 'Apply to Join'
+                          : 'Join Community'}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="create-stub" onClick={handleOpenCreatePost}>
+                      <div className="stub-avatar" style={{background: user?.avatarUrl ? 'transparent' : (user?.avatarColor ?? 'var(--primary)'), overflow: 'hidden'}}>{user?.avatarUrl ? <img src={user.avatarUrl} style={{width:'100%',height:'100%',objectFit:'cover'}} alt=""/> : (user?user.username[0].toUpperCase():'?')}</div>
+                      <div className="stub-input">{user ? (selectedSub ? `Post in d/${selectedSub}...` : "What's on your mind?") : 'Log in to post...'}</div>
+                      <button className="stub-btn"><Plus size={15}/></button>
+                    </div>
+                    {loading
+                      ?<div className="skeleton-list">{[1,2,3].map(n=><div key={n} className="skeleton"/>)}</div>
+                      :displayPosts.length===0
+                        ?<div className="empty-feed"><LayoutGrid size={40}/><p>No posts found</p><button className="btn-post" onClick={handleOpenCreatePost}>Create first post</button></div>
+                        :(
+                          <>
+                            {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/> )}
+                            {displayPosts.length > visibleCount && (
+                              <div style={{display:'flex',justifyContent:'center',padding:'18px 0'}}>
+                                <button className="btn-outline" onClick={()=>setVisibleCount(c=>c+20)}>
+                                  Load more posts ({displayPosts.length - visibleCount} remaining)
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )
+                    }
+                  </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -1238,6 +1454,15 @@ export default function App() {
               if (updated?.defaultFeedSort) setSortBy(updated.defaultFeedSort)
               fetchAll(false)
             }}
+          />
+        )}
+        {joinModalSub && (
+          <JoinCommunityModal
+            key={`join-modal-${joinModalSub.name}`}
+            sub={joinModalSub}
+            submitting={joinSubmitting}
+            onClose={() => setJoinModalSub(null)}
+            onSubmit={(payload) => toggleJoin(joinModalSub.name, payload)}
           />
         )}
         {actionModal && (

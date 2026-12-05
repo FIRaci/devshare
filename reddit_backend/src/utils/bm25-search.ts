@@ -8,7 +8,9 @@ export interface Bm25Candidate {
 
 interface IndexedDoc {
   postId: string;
+  subredditId: string;
   subredditName: string;
+  isPrivate: boolean;
   tags: string[];
   tf: Map<string, number>;
   length: number;
@@ -50,7 +52,7 @@ async function ensureBm25Index(): Promise<void> {
       title: true,
       content: true,
       tags: true,
-      subreddit: { select: { name: true } },
+      subreddit: { select: { id: true, name: true, isPrivate: true } },
     },
   });
 
@@ -81,7 +83,9 @@ async function ensureBm25Index(): Promise<void> {
     totalLength += length;
     docs.push({
       postId: post.id,
+      subredditId: post.subreddit.id,
       subredditName: post.subreddit.name,
+      isPrivate: post.subreddit.isPrivate,
       tags: post.tags || [],
       tf,
       length,
@@ -105,7 +109,7 @@ async function ensureBm25Index(): Promise<void> {
  */
 export async function getTop50Bm25Candidates(
   query: string,
-  filters?: { subreddit?: string; tag?: string }
+  filters?: { subreddit?: string; tag?: string; visiblePrivateSubIds?: Set<string>; includeAllPrivate?: boolean }
 ): Promise<Bm25Candidate[]> {
   const queryTokens = tokenize(query);
   if (queryTokens.length === 0) return [];
@@ -117,6 +121,9 @@ export async function getTop50Bm25Candidates(
   const scored: Bm25Candidate[] = [];
 
   for (const doc of cachedDocs) {
+    if (doc.isPrivate && !filters?.includeAllPrivate && !filters?.visiblePrivateSubIds?.has(doc.subredditId)) {
+      continue;
+    }
     if (subredditFilter && doc.subredditName !== subredditFilter) continue;
     if (tagFilter && !doc.tags.includes(tagFilter)) continue;
 

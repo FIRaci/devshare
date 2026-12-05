@@ -16,7 +16,7 @@ export interface HybridSearchResult {
  */
 export async function searchPostIdsHybrid(
   query: string,
-  filters?: { subreddit?: string; tag?: string }
+  filters?: { subreddit?: string; tag?: string; visiblePrivateSubIds?: Set<string>; includeAllPrivate?: boolean }
 ): Promise<HybridSearchResult[]> {
   const candidates = await getTop50Bm25Candidates(query, filters);
   if (candidates.length === 0) return [];

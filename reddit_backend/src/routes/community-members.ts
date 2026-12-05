@@ -33,7 +33,7 @@ function canManageTarget(params: {
 }
 
 export const communityMemberRoutes = new Elysia()
-  .get("/:name/members", async ({ params: { name }, set }) => {
+  .get("/:name/members", async ({ params: { name }, userId, userRole, set }: any) => {
     const sub = await db.subreddit.findUnique({
       where: { name },
       include: {
@@ -56,6 +56,13 @@ export const communityMemberRoutes = new Elysia()
     if (!sub) {
       set.status = 404;
       return { error: "Subreddit not found" };
+    }
+    if (sub.isPrivate) {
+      const isMem = Boolean(userId && sub.subscribers.some((s) => s.user.id === userId));
+      if (!isMem && !isSubAdmin(sub, userId, userRole)) {
+        set.status = 403;
+        return { error: "Private community members are hidden from non-members" };
+      }
     }
 
     const now = Date.now();

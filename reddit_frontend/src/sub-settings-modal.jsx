@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Settings as SettingsIcon, X, Edit3, Users, Shield, Crown, ClipboardCheck } from 'lucide-react'
+import { Settings as SettingsIcon, X, Edit3, Users, Shield, Crown, ClipboardCheck, Scale, UserPlus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import UserAvatar from './UserAvatar'
 import { getToken } from './api'
@@ -8,6 +8,8 @@ import { COMMUNITY_CATEGORY_LIST } from './community-categories'
 import { PostTagInput } from './post-tag-input'
 import { SubApprovalsPane } from './sub-approvals-pane'
 import { SubMembersPane } from './sub-members-pane'
+import { SubRecruitmentPane } from './sub-recruitment-pane'
+import { SubApplicationsPane } from './sub-applications-pane'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
@@ -31,8 +33,11 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
   const [requirePostApproval, setRequirePostApproval] = useState(false)
   const [members, setMembers] = useState([])
   const [pendingPosts, setPendingPosts] = useState([])
+  const [pendingApps, setPendingApps] = useState([])
   const [loadingPending, setLoadingPending] = useState(false)
+  const [loadingApps, setLoadingApps] = useState(false)
   const [busyPostId, setBusyPostId] = useState('')
+  const [busyAppId, setBusyAppId] = useState('')
   const [saving, setSaving] = useState(false)
   const modAddRef = useRef(null)
 
@@ -64,10 +69,27 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
     }
   }, [subredditName, isSubAdmin])
 
+  const fetchPendingApps = useCallback(async () => {
+    if (!isSubAdmin) return
+    setLoadingApps(true)
+    try {
+      const res = await fetch(`${API}/subreddits/${subredditName}/join-requests`, {
+        headers: { ...bearer() }
+      })
+      if (res.ok) setPendingApps(await res.json())
+    } catch {
+      // Ignored
+    } finally {
+      setLoadingApps(false)
+    }
+  }, [subredditName, isSubAdmin])
+
   // Fetch initial subreddit details & member roster
   const fetchMembers = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/subreddits/${subredditName}/members`)
+      const res = await fetch(`${API}/subreddits/${subredditName}/members`, {
+        headers: { ...bearer() }
+      })
       if (res.ok) {
         const data = await res.json()
         setMembers(data)
@@ -86,7 +108,8 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
     }
     fetchMembers()
     fetchPendingPosts()
-  }, [currentSub, fetchMembers, fetchPendingPosts])
+    fetchPendingApps()
+  }, [currentSub, fetchMembers, fetchPendingPosts, fetchPendingApps])
 
   // Close on Escape key
   useEffect(() => {
@@ -138,6 +161,48 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       toast.error(e.message || 'Failed to moderate post', { id: tid })
     } finally {
       setBusyPostId('')
+    }
+  }
+
+  const handleSaveRecruitment = async (payload) => {
+    setSaving(true)
+    const tid = toast.loading('Saving rules & policy...')
+    try {
+      const r = await fetch(`${API}/subreddits/${subredditName}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...bearer() },
+        body: JSON.stringify(payload)
+      })
+      if (!r.ok) throw new Error()
+      toast.success('Rules & recruitment settings saved!', { id: tid })
+      onSaved?.()
+      onClose()
+    } catch {
+      toast.error('Failed to save rules & policy', { id: tid })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleReviewApplication = async (requestId, action) => {
+    setBusyAppId(requestId)
+    const tid = toast.loading(action === 'APPROVE' ? 'Approving applicant...' : 'Declining applicant...')
+    try {
+      const r = await fetch(`${API}/subreddits/${subredditName}/join-requests/${requestId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...bearer() },
+        body: JSON.stringify({ action })
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Action failed')
+      toast.success(action === 'APPROVE' ? 'Applicant approved!' : 'Application declined', { id: tid })
+      setPendingApps((prev) => prev.filter((a) => a.id !== requestId))
+      fetchMembers()
+      onSaved?.()
+    } catch (e) {
+      toast.error(e.message || 'Failed', { id: tid })
+    } finally {
+      setBusyAppId('')
     }
   }
 
@@ -216,7 +281,9 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
           <div className="settings-tabs">
             {[
               ...(isOwnerOrAdmin ? [{ id: 'info', label: 'Info', icon: <Edit3 size={14} /> }] : []),
+              ...(isOwnerOrAdmin ? [{ id: 'recruitment', label: 'Rules & Join', icon: <Scale size={14} /> }] : []),
               ...(isSubAdmin ? [{ id: 'approvals', label: 'Approvals', icon: <ClipboardCheck size={14} />, badge: pendingPosts.length }] : []),
+              ...(isSubAdmin ? [{ id: 'applications', label: 'Requests', icon: <UserPlus size={14} />, badge: pendingApps.length }] : []),
               { id: 'members', label: 'Members', icon: <Users size={14} /> },
               { id: 'moderators', label: 'Moderators', icon: <Shield size={14} /> }
             ].map((t) => (
@@ -323,6 +390,30 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                 busyPostId={busyPostId}
                 loading={loadingPending}
                 onModeratePost={handleModeratePost}
+              />
+            )}
+
+            {tab === 'recruitment' && isOwnerOrAdmin && (
+              <SubRecruitmentPane
+                initialIsPrivate={currentSub?.isPrivate}
+                initialJoinPolicy={currentSub?.joinPolicy}
+                initialRules={currentSub?.rules}
+                initialQuestions={currentSub?.joinQuestions}
+                pendingAppsCount={pendingApps.length}
+                saving={saving}
+                onOpenApplications={() => setTab('applications')}
+                onSave={handleSaveRecruitment}
+                onCancel={onClose}
+              />
+            )}
+
+            {tab === 'applications' && isSubAdmin && (
+              <SubApplicationsPane
+                applications={pendingApps}
+                joinPolicy={currentSub?.joinPolicy}
+                busyId={busyAppId}
+                loading={loadingApps}
+                onReview={handleReviewApplication}
               />
             )}
 

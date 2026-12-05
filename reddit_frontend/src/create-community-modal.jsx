@@ -17,6 +17,8 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
   const [category, setCategory] = useState('general')
   const [tags, setTags] = useState([])
   const [requirePostApproval, setRequirePostApproval] = useState(false)
+  const [isPrivate, setIsPrivate] = useState(false)
+  const [selectiveJoin, setSelectiveJoin] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -47,7 +49,9 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
           description: description.trim(),
           category,
           tags,
-          requirePostApproval
+          requirePostApproval,
+          isPrivate,
+          joinPolicy: selectiveJoin ? 'APPROVAL_REQUIRED' : 'OPEN'
         })
       })
       const data = await res.json()
@@ -133,6 +137,24 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
                 onChange={(e) => setRequirePostApproval(e.target.checked)}
               />
               <span>Require manual moderator approval before member posts publish</span>
+            </label>
+
+            <label className="report-check-item" style={{ padding: '9px 12px' }}>
+              <input
+                type="checkbox"
+                checked={isPrivate}
+                onChange={(e) => setIsPrivate(e.target.checked)}
+              />
+              <span>Hidden / Private community (hidden from non-members)</span>
+            </label>
+
+            <label className="report-check-item" style={{ padding: '9px 12px' }}>
+              <input
+                type="checkbox"
+                checked={selectiveJoin}
+                onChange={(e) => setSelectiveJoin(e.target.checked)}
+              />
+              <span>Selective recruitment (applicants require moderator approval to join)</span>
             </label>
 
             <PostTagInput

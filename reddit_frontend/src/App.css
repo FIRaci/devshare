@@ -4720,3 +4720,160 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
   border: 1px solid rgba(239, 68, 68, 0.35);
   background: rgba(239, 68, 68, 0.06);
 }
+
+/* Community Rules, Recruitment & Private Gate */
+.rule-builder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rule-builder-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text);
+}
+.rule-builder-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.rule-builder-item p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.rule-add-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rule-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s, color 0.14s;
+}
+.rule-del-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--red);
+}
+.app-rules-accepted {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #10B981;
+}
+.app-answers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.app-answer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.app-q {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.app-a {
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.community-rules-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.community-rules-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.community-rules-inline-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.community-rules-inline-list strong {
+  color: var(--text);
+}
+.private-community-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 34px 22px;
+  margin-top: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.private-community-gate h3 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  color: var(--text);
+}
+.private-community-gate p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  max-width: 440px;
+}
+.private-gate-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--primary);
+}
+.discord-join-btn.pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #D97706;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.discord-join-btn.pending:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
