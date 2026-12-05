@@ -15,6 +15,7 @@ import {
 import toast from 'react-hot-toast'
 import { useAuth } from './AuthContext'
 import { getToken } from './api'
+import BioEditor from './bio-editor'
 import { AccountSecurityPane, AccountDangerPane } from './account-security-pane'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -193,13 +194,10 @@ const AccountSettingsModal = React.memo(function AccountSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="settings-field-label">Bio ({bio.length}/1000)</label>
-                    <textarea
-                      rows={3}
-                      maxLength={1000}
-                      placeholder="Write a short developer bio..."
+                    <BioEditor
                       value={bio}
-                      onChange={(e) => setBio(e.target.value)}
+                      onChange={setBio}
+                      rows={3}
                     />
                   </div>
                   <div className="account-card-box">

@@ -106,8 +106,9 @@ const JupyterNotebookRenderer = React.memo(function JupyterNotebookRenderer({ co
   const [copiedIdx, setCopiedIdx] = useState(null)
   const cells = useMemo(() => parseNotebookContent(content), [content])
 
-  const copyCellCode = (text, idx) => {
-    navigator.clipboard.writeText(text)
+  const copyCellCode = (text, idx, e) => {
+    e?.stopPropagation?.()
+    navigator.clipboard?.writeText(text)
     setCopiedIdx(idx)
     toast.success('Cell code copied!')
     setTimeout(() => setCopiedIdx(null), 2000)
@@ -116,7 +117,7 @@ const JupyterNotebookRenderer = React.memo(function JupyterNotebookRenderer({ co
   if (!cells.length) return null
 
   return (
-    <div className="jupyter-notebook">
+    <div className="jupyter-notebook" onClick={(e) => e.stopPropagation()}>
       <div className="jupyter-header">
         <div className="jupyter-title">
           <BookOpen size={14} className="jupyter-icon" />
@@ -139,9 +140,10 @@ const JupyterNotebookRenderer = React.memo(function JupyterNotebookRenderer({ co
                 </div>
                 <div className="jupyter-code-box">
                   <button
+                    type="button"
                     className="jupyter-cell-copy"
                     title="Copy cell code"
-                    onClick={() => copyCellCode(cell.code, idx)}
+                    onClick={(e) => copyCellCode(cell.code, idx, e)}
                   >
                     {isCopied ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
                   </button>

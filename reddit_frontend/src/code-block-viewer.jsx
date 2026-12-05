@@ -44,15 +44,16 @@ const CodeBlockViewer = React.memo(function CodeBlockViewer({ content, lang = ''
   const langColor = LANG_COLORS[normLang] || 'var(--primary)'
   const displayLang = (lang || 'code').toUpperCase()
 
-  const copyCode = () => {
-    navigator.clipboard.writeText(content || '')
+  const copyCode = (e) => {
+    e?.stopPropagation?.()
+    navigator.clipboard?.writeText(content || '')
     setCopied(true)
     toast.success('Code copied to clipboard!')
     setTimeout(() => setCopied(false), 2000)
   }
 
   return (
-    <div className="code-block-container">
+    <div className="code-block-container" onClick={(e) => e.stopPropagation()}>
       {/* Code Header Bar */}
       <div className="code-block-header">
         <div className="code-block-meta">
@@ -68,12 +69,15 @@ const CodeBlockViewer = React.memo(function CodeBlockViewer({ content, lang = ''
           <span className="code-line-count">{lines.length} {lines.length === 1 ? 'line' : 'lines'}</span>
         </div>
 
-        <div className="code-block-actions">
+        <div className="code-block-actions" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             className={`code-action-btn ${wrap ? 'active' : ''}`}
             title={wrap ? 'Disable word wrap' : 'Enable word wrap'}
-            onClick={() => setWrap(!wrap)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setWrap((w) => !w)
+            }}
           >
             <WrapText size={13} />
             <span className="action-label">Wrap</span>

@@ -4877,3 +4877,219 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
 .discord-join-btn.pending:hover {
   background: rgba(245, 158, 11, 0.22);
 }
+
+/* Rich Bio Editor & Profile Bio Markdown */
+.bio-editor {
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: visible;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bio-editor:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.bio-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: 10px 10px 0 0;
+}
+.bio-editor-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.bio-editor-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bio-char-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.bio-char-count.limit {
+  color: var(--red);
+}
+.bio-mode-tabs {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.bio-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bio-mode-tab.active {
+  background: var(--primary);
+  color: #fff;
+}
+.bio-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.bio-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.bio-tool-btn:hover,
+.bio-tool-btn.active {
+  background: var(--surface-2);
+  color: var(--primary);
+}
+.bio-tool-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bio-emoji-wrap {
+  position: relative;
+}
+.bio-emoji-popover {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(6, 32px);
+  gap: 4px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+}
+.bio-emoji-item {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bio-emoji-item:hover {
+  background: var(--surface-2);
+}
+.bio-link-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.bio-link-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px !important;
+  font-size: 12.5px !important;
+  border-radius: 8px !important;
+}
+.bio-link-insert-btn {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  flex-shrink: 0;
+}
+.bio-textarea {
+  width: 100%;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 10px 12px !important;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+  resize: vertical;
+  min-height: 88px;
+  outline: none !important;
+}
+.bio-preview-box {
+  padding: 10px 12px;
+  min-height: 94px;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.bio-preview-box .md-body p {
+  margin: 0 0 6px;
+}
+.bio-preview-box .md-body p:last-child {
+  margin-bottom: 0;
+}
+.bio-preview-box .md-inline-img {
+  max-height: 140px;
+}
+.bio-preview-empty {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-style: italic;
+}
+.bio-editor-foot {
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 11px;
+  color: var(--text-3);
+  border-radius: 0 0 10px 10px;
+}
+.profile-bio .md-body {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.profile-bio .md-body p {
+  margin: 0 0 6px;
+}
+.profile-bio .md-body p:last-child {
+  margin-bottom: 0;
+}
+.profile-bio .md-inline-img {
+  max-height: 200px;
+  border-radius: 8px;
+}
+.spin {
+  animation: bioSpin 0.8s linear infinite;
+}
+@keyframes bioSpin {
+  to { transform: rotate(360deg); }
+}

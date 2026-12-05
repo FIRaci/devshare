@@ -8,6 +8,7 @@ import { useAuth } from './AuthContext'
 import toast from 'react-hot-toast'
 import MediaRenderer from './MediaRenderer'
 import MarkdownRenderer from './MarkdownRenderer'
+import BioEditor from './bio-editor'
 import { getToken } from './api'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -166,18 +167,6 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
   const joinDate = new Date(profile.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const avatarBg = profile.avatarColor ?? '#5C7CFA'
 
-  const renderBio = (text) => {
-    if (!text) return null;
-    const parts = text.split(/(!\[.*?\]\(.*?\))/g);
-    return parts.map((part, i) => {
-      const match = part.match(/!\[(.*?)\]\((.*?)\)/);
-      if (match) {
-        return <img key={i} src={match[2]} alt={match[1]} style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8, margin: '8px 0', display: 'block', objectFit: 'contain' }} />;
-      }
-      return <span key={i} style={{ whiteSpace: 'pre-wrap' }}>{part}</span>;
-    });
-  }
-
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="profile-view">
 
@@ -201,7 +190,11 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
             <div className="profile-hero-top">
               <div>
                 <h1 className="profile-username">u/{profile.username}</h1>
-                {profile.bio && <div className="profile-bio">{renderBio(profile.bio)}</div>}
+                {profile.bio && (
+                  <div className="profile-bio">
+                    <MarkdownRenderer content={profile.bio} />
+                  </div>
+                )}
                 {!profile.bio && isMe && <p className="profile-bio-empty">No bio yet — add one!</p>}
               </div>
 
@@ -337,12 +330,9 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
                 </div>
 
                 <div className="field">
-                  <label>Bio (Markdown supported: ![alt](url)) <small style={{opacity:.6}}>({editForm.bio.length}/1000)</small></label>
-                  <textarea
-                    placeholder="Tell people about yourself... You can use emojis or embed images using ![alt](image_url)"
+                  <BioEditor
                     value={editForm.bio}
-                    onChange={e => setEditForm(f => ({ ...f, bio: e.target.value }))}
-                    maxLength={1000}
+                    onChange={(bio) => setEditForm((f) => ({ ...f, bio }))}
                     rows={4}
                   />
                 </div>
