@@ -69,7 +69,7 @@ input,textarea,select{font-family:inherit;}
   background:var(--surface);
   border-bottom:1px solid var(--border);
   display:grid;
-  grid-template-columns:minmax(408px, 1fr) minmax(0, 760px) minmax(408px, 1fr);
+  grid-template-columns:minmax(408px, 1fr) minmax(0, 1120px) minmax(408px, 1fr);
   align-items:center;
   gap:0;
   padding:0;
@@ -88,7 +88,7 @@ input,textarea,select{font-family:inherit;}
 .logo-word{font-size:17px;font-weight:800;color:var(--text);letter-spacing:-.5px;}
 
 .search-wrap{
-  width:100%;max-width:760px;justify-self:center;
+  width:100%;max-width:1120px;justify-self:center;
   background:var(--surface-2);border:1px solid var(--border);
   border-radius:var(--r);
   display:flex;align-items:center;padding:0 12px;height:38px;gap:8px;
@@ -192,7 +192,7 @@ input,textarea,select{font-family:inherit;}
 }
 .feed-area > * {
   width:100%;
-  max-width:760px;
+  max-width:1120px;
 }
 .feed-area > .explore-page {
   max-width:1120px;
@@ -910,7 +910,7 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
 .attach-link-input input { width: 100%; border-radius: 6px; padding: 8px 12px; font-size: 13px; background: var(--bg); }
 
 /* Responsive Adjustments */
-@media (max-width: 1579px) and (min-width: 1161px) {
+@media (max-width: 1935px) and (min-width: 1161px) {
   .navbar {
     grid-template-columns: calc(var(--s-w) + 32px) minmax(0, 1fr) 408px;
   }
