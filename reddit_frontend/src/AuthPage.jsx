@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Layers, Eye, EyeOff, ArrowRight } from 'lucide-react'
+import { Layers, Eye, EyeOff, ArrowRight, X } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import toast from 'react-hot-toast'
 
@@ -10,6 +10,12 @@ const AuthPage = React.memo(function AuthPage({ onClose }) {
   const [form, setForm] = useState({ identifier: '', username: '', email: '', password: '' })
   const [showPw, setShowPw] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -56,6 +62,9 @@ const AuthPage = React.memo(function AuthPage({ onClose }) {
         </div>
 
         <div className="auth-right">
+          <button type="button" className="auth-close-btn" onClick={onClose} aria-label="Close authentication modal">
+            <X size={18} />
+          </button>
           <div className="auth-tabs">
             <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Log In</button>
             <button className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>Sign Up</button>
