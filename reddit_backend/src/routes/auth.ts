@@ -38,7 +38,10 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
   .post("/login", async ({ body, set, jwt }) => {
     const user = await db.user.findFirst({
       where: { OR: [{ username: body.identifier }, { email: body.identifier }] },
-      include: { subscriptions: true }
+      include: {
+        subscriptions: true,
+        favoriteCommunities: { select: { subredditId: true } },
+      }
     });
     if (!user) {
       set.status = 401;
@@ -52,7 +55,20 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
     const token = await jwt.sign({ id: user.id, role: user.role });
     return {
       token,
-      user: { id: user.id, username: user.username, email: user.email, bio: user.bio, avatarColor: user.avatarColor, avatarUrl: user.avatarUrl, bannerUrl: user.bannerUrl, role: user.role, karma: user.karma, createdAt: user.createdAt, subscriptions: user.subscriptions },
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        bio: user.bio,
+        avatarColor: user.avatarColor,
+        avatarUrl: user.avatarUrl,
+        bannerUrl: user.bannerUrl,
+        role: user.role,
+        karma: user.karma,
+        createdAt: user.createdAt,
+        subscriptions: user.subscriptions,
+        favoriteCommunities: user.favoriteCommunities,
+      },
       message: "Login successful"
     };
   }, {

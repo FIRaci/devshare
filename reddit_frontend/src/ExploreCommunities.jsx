@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { Compass, Search, Users, MessageSquare, Check, Plus, Flag } from 'lucide-react'
+import { Compass, Search, Users, MessageSquare, Check, Plus, Flag, Star, Crown } from 'lucide-react'
 import { COMMUNITY_CATEGORY_LIST, getCategoryLabel } from './community-categories'
 
 const THEME_PRESETS = [
@@ -31,20 +31,47 @@ function getCommunityTheme(name = '') {
 
 const EXPLORE_PILLS = [
   { id: 'all', label: 'All Communities' },
+  { id: 'favorites', label: '★ Favorites' },
+  { id: 'owned', label: 'Owned by Me' },
+  { id: 'fav_owned', label: '★ Favorites & Owned' },
+  { id: 'joined', label: 'Joined' },
   ...COMMUNITY_CATEGORY_LIST,
-  { id: 'joined', label: 'My Communities' }
 ]
 
 const ExploreCommunities = React.memo(function ExploreCommunities({
   subreddits = [],
   joinedSubs = new Set(),
+  favoriteSubs = new Set(),
+  currentUserId = null,
   onJoinToggle,
+  onFavoriteToggle,
   onSelectSubreddit,
   onCreateSubClick,
   onReportCommunity
 }) {
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
+
+  const isOwnedByMe = (sub) => Boolean(currentUserId && (sub.creatorId === currentUserId || sub.creator?.id === currentUserId))
+
+  const filterCounts = useMemo(() => {
+    let fav = 0
+    let own = 0
+    let favOwn = 0
+    for (const s of subreddits) {
+      const f = favoriteSubs.has(s.name)
+      const o = Boolean(currentUserId && (s.creatorId === currentUserId || s.creator?.id === currentUserId))
+      if (f) fav++
+      if (o) own++
+      if (f || o) favOwn++
+    }
+    return {
+      favorites: fav,
+      owned: own,
+      fav_owned: favOwn,
+      joined: joinedSubs.size,
+    }
+  }, [subreddits, favoriteSubs, joinedSubs, currentUserId])
 
   const filteredSubs = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/^#/, '')
@@ -56,13 +83,18 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
         const tagMatch = (sub.tags || []).some(t => t.toLowerCase().includes(q))
         if (!nameMatch && !descMatch && !catMatch && !tagMatch) return false
       }
+      if (selectedCategory === 'favorites') return favoriteSubs.has(sub.name)
+      if (selectedCategory === 'owned') return Boolean(currentUserId && (sub.creatorId === currentUserId || sub.creator?.id === currentUserId))
+      if (selectedCategory === 'fav_owned') {
+        return favoriteSubs.has(sub.name) || Boolean(currentUserId && (sub.creatorId === currentUserId || sub.creator?.id === currentUserId))
+      }
       if (selectedCategory === 'joined') return joinedSubs.has(sub.name)
       if (selectedCategory !== 'all') {
         return (sub.category || 'general') === selectedCategory
       }
       return true
     })
-  }, [subreddits, search, selectedCategory, joinedSubs])
+  }, [subreddits, search, selectedCategory, joinedSubs, favoriteSubs, currentUserId])
 
   return (
     <div className="explore-page">
@@ -105,8 +137,8 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
               onClick={() => setSelectedCategory(cat.id)}
             >
               {cat.label}
-              {cat.id === 'joined' && joinedSubs.size > 0 && (
-                <span className="cat-count-badge">{joinedSubs.size}</span>
+              {filterCounts[cat.id] > 0 && (
+                <span className="cat-count-badge">{filterCounts[cat.id]}</span>
               )}
             </button>
           ))}
@@ -130,6 +162,8 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
         <div className="explore-grid">
           {filteredSubs.map((sub) => {
             const isJoined = joinedSubs.has(sub.name)
+            const isFavorited = favoriteSubs.has(sub.name)
+            const isOwned = isOwnedByMe(sub)
             const theme = getCommunityTheme(sub.name)
             const memberCount = sub._count?.subscribers ?? (isJoined ? 1 : 0)
             const postCount = sub._count?.posts ?? 0
@@ -150,6 +184,11 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                   </div>
                   <div className="discord-card-meta">
                     <span className="discord-card-tag">{getCategoryLabel(sub.category)}</span>
+                    {isOwned && (
+                      <span className="discord-owned-badge" title="Created by you">
+                        <Crown size={11} /> Owned
+                      </span>
+                    )}
                     {sub.creator && <span className="verified-badge" title="Verified Creator">✓</span>}
                   </div>
                 </div>
@@ -196,6 +235,17 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                     }}
                   >
                     {isJoined ? <><Check size={14} /> Joined</> : <><Plus size={14} /> Join</>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`discord-fav-btn ${isFavorited ? 'active' : ''}`}
+                    title={isFavorited ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onFavoriteToggle?.(sub.name)
+                    }}
+                  >
+                    <Star size={14} fill={isFavorited ? 'currentColor' : 'none'} />
                   </button>
                   <button
                     type="button"

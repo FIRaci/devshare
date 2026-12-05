@@ -34,6 +34,7 @@ model User {
   reports    Report[]    @relation("UserReports")
 
   subscriptions          Subscription[]
+  favoriteCommunities    CommunityFavorite[]
   notificationsReceived  Notification[] @relation("UserNotifications")
   notificationsTriggered Notification[] @relation("NotificationActor")
   bookmarks              Bookmark[]
@@ -52,8 +53,9 @@ model Subreddit {
   creator   User?   @relation("SubredditCreator", fields: [creatorId], references: [id])
 
   posts       Post[]
-  moderators  User[]         @relation("SubredditModerators")
+  moderators  User[]              @relation("SubredditModerators")
   subscribers Subscription[]
+  favoritedBy CommunityFavorite[]
 }
 
 model Post {
@@ -163,6 +165,17 @@ model Subscription {
   createdAt   DateTime  @default(now())
 
   @@id([userId, subredditId])
+}
+
+model CommunityFavorite {
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subredditId String
+  subreddit   Subreddit @relation(fields: [subredditId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@id([userId, subredditId])
+  @@index([userId, createdAt])
 }
 
 enum NotificationType {

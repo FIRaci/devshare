@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -297,6 +297,8 @@ export default function App() {
   const [selectedPost,setSelectedPost]=useState(null)
   const [profileUser,setProfileUser]=useState(null)
   const [joinedSubs,setJoinedSubs]=useState(new Set())
+  const [favoriteSubs,setFavoriteSubs]=useState(new Set())
+  const [sideSubFilter,setSideSubFilter]=useState('all')
   const [prevUser, setPrevUser] = useState(user)
   const [prevSubs, setPrevSubs] = useState(subreddits)
   if (user !== prevUser || subreddits !== prevSubs) {
@@ -385,8 +387,12 @@ export default function App() {
   const fetchAll = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true)
     try {
-      const [sr] = await Promise.all([
+      const favPromise = user
+        ? fetch(`${API}/subreddits/favorites`, { headers: { ...bearer() } })
+        : Promise.resolve(null)
+      const [sr, favRes] = await Promise.all([
         fetch(`${API}/subreddits`),
+        favPromise,
         fetchPosts(false)
       ])
       if (sr.ok) {
@@ -394,12 +400,18 @@ export default function App() {
         setSubreddits(sd)
         sessionStorage.setItem('ds:subs', JSON.stringify(sd))
       }
+      if (favRes?.ok) {
+        const favRows = await favRes.json()
+        setFavoriteSubs(new Set((favRows || []).map(f => f.name).filter(Boolean)))
+      } else if (!user) {
+        setFavoriteSubs(new Set())
+      }
     } catch {
       // Ignored
     } finally {
       setLoading(false)
     }
-  }, [fetchPosts])
+  }, [fetchPosts, user])
 
   useEffect(() => {
     let active = true
@@ -629,6 +641,36 @@ export default function App() {
     }
   }
 
+  const toggleFavorite = async (n) => {
+    if (!user) { setShowAuth(true); return; }
+    const prev = new Set(favoriteSubs);
+    const nx = new Set(prev);
+    if (nx.has(n)) nx.delete(n); else nx.add(n);
+    setFavoriteSubs(nx);
+
+    try {
+      const res = await fetch(`${API}/subreddits/${n}/favorite`, { method: 'POST', headers: { ...bearer() } });
+      if (!res.ok) throw new Error();
+      toast.success(nx.has(n) ? `Favorited d/${n}` : `Removed d/${n} from favorites`);
+    } catch {
+      setFavoriteSubs(prev);
+      toast.error('Failed to update favorite');
+    }
+  }
+
+  const ownedSubs = useMemo(
+    () => new Set(user ? subreddits.filter(s => s.creatorId === user.id || s.creator?.id === user.id).map(s => s.name) : []),
+    [subreddits, user]
+  )
+
+  const sidebarCommunities = useMemo(() => {
+    if (!user || sideSubFilter === 'all') return subreddits
+    if (sideSubFilter === 'favorites') return subreddits.filter(s => favoriteSubs.has(s.name))
+    if (sideSubFilter === 'owned') return subreddits.filter(s => ownedSubs.has(s.name))
+    if (sideSubFilter === 'fav_owned') return subreddits.filter(s => favoriteSubs.has(s.name) || ownedSubs.has(s.name))
+    return subreddits
+  }, [subreddits, user, sideSubFilter, favoriteSubs, ownedSubs])
+
   const [visibleCount, setVisibleCount] = useState(20)
 
   useEffect(() => { setVisibleCount(20) }, [selectedSub, sortBy, sortDesc, deferredSearch])
@@ -708,7 +750,7 @@ export default function App() {
       <Toaster position="bottom-right" toastOptions={{style:{background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderRadius:'12px',fontSize:'13px'}}}/>
 
       <nav className="navbar">
-        <div style={{display:'flex', alignItems:'center'}}>
+        <div className="nav-brand-group">
           <button className="mobile-menu-btn" onClick={()=>setMobileMenuOpen(s=>!s)}>
             <Layers size={18} />
           </button>
@@ -844,14 +886,61 @@ export default function App() {
               <div className="side-divider"/>
               <div className="side-label-row">
                 <p className="side-label">COMMUNITIES</p>
-                <button className="create-sub-btn" onClick={()=>setShowCreateSub(true)}><Plus size={12}/></button>
+                <button className="create-sub-btn" onClick={()=>setShowCreateSub(true)} title="Create community"><Plus size={12}/></button>
               </div>
-              {subreddits.map(sub=>(
-                <button key={sub.id} className={`side-link community-link ${selectedSub===sub.name?'active':''}`} onClick={()=>navSubreddit(sub.name)}>
-                  <div className="sub-icon">{sub.name[0].toUpperCase()}</div>
-                  <div className="sub-link-info"><span>d/{sub.name}</span><small>{sub._count?.posts} posts</small></div>
-                </button>
-              ))}
+              {user && (
+                <div className="side-sub-filters">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'favorites', label: '★ Fav' },
+                    { id: 'owned', label: 'Owned' },
+                    { id: 'fav_owned', label: '★+Own' },
+                  ].map(f => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`side-sub-filter-pill ${sideSubFilter === f.id ? 'active' : ''}`}
+                      onClick={() => setSideSubFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {sidebarCommunities.length === 0 ? (
+                <p className="side-sub-empty">
+                  {sideSubFilter === 'favorites'
+                    ? 'No favorite communities yet'
+                    : sideSubFilter === 'owned'
+                      ? 'You have not created a community'
+                      : 'No favorite or owned communities yet'}
+                </p>
+              ) : sidebarCommunities.map(sub => {
+                const isFav = favoriteSubs.has(sub.name)
+                const isOwned = ownedSubs.has(sub.name)
+                return (
+                  <div key={sub.id} className={`side-sub-row ${selectedSub === sub.name ? 'active' : ''}`}>
+                    <button className={`side-link community-link ${selectedSub === sub.name ? 'active' : ''}`} onClick={() => navSubreddit(sub.name)}>
+                      <div className="sub-icon">{sub.name[0].toUpperCase()}</div>
+                      <div className="sub-link-info">
+                        <span className="sub-name-line">
+                          d/{sub.name}
+                          {isOwned && <Crown size={11} className="side-owned-icon" title="Owned by you" />}
+                        </span>
+                        <small>{sub._count?.posts ?? 0} posts</small>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className={`sub-fav-btn ${isFav ? 'active' : ''}`}
+                      title={isFav ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
+                      onClick={(e) => { e.stopPropagation(); toggleFavorite(sub.name) }}
+                    >
+                      <Star size={13} fill={isFav ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
+                )
+              })}
             </nav>
           )}
         </aside>
@@ -872,7 +961,10 @@ export default function App() {
                 key="explore"
                 subreddits={subreddits}
                 joinedSubs={joinedSubs}
+                favoriteSubs={favoriteSubs}
+                currentUserId={user?.id}
                 onJoinToggle={toggleJoin}
+                onFavoriteToggle={toggleFavorite}
                 onSelectSubreddit={navSubreddit}
                 onCreateSubClick={() => setShowCreateSub(true)}
                 onReportCommunity={(sub) => {
@@ -913,6 +1005,14 @@ export default function App() {
                   </div>
                   {selectedSubObj && (
                     <div className="feed-header-sub-actions">
+                      <button
+                        className="action-btn"
+                        style={{ color: favoriteSubs.has(selectedSub) ? '#F59E0B' : 'var(--text-2)' }}
+                        onClick={() => toggleFavorite(selectedSub)}
+                      >
+                        <Star size={13} fill={favoriteSubs.has(selectedSub) ? '#F59E0B' : 'none'} />
+                        {favoriteSubs.has(selectedSub) ? 'Favorited' : 'Favorite'}
+                      </button>
                       {(user?.role === 'ADMIN' || selectedSubObj.creator?.id === user?.id) && (
                         <>
                           <button className="action-btn" onClick={() => setShowSubSettings(true)} style={{color:'var(--text-2)'}}><SettingsIcon size={14}/> Settings</button>

@@ -17,6 +17,15 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
     return data;
   })
 
+  .get("/favorites", async ({ userId }) => {
+    if (!userId) return [];
+    const rows = await db.communityFavorite.findMany({
+      where: { userId },
+      select: { subredditId: true, subreddit: { select: { name: true } } },
+    });
+    return rows.map((r) => ({ subredditId: r.subredditId, name: r.subreddit.name }));
+  })
+
   .get("/:name", async ({ params: { name }, set }) => {
     const subreddit = await db.subreddit.findUnique({
       where: { name },
@@ -232,5 +241,33 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
       console.error(e);
       set.status = 500;
       return { error: "Could not change subscription status" };
+    }
+  })
+
+  .post("/:name/favorite", async ({ params: { name }, userId, set }) => {
+    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+    const sub = await db.subreddit.findUnique({ where: { name } });
+    if (!sub) { set.status = 404; return { error: "Not found" }; }
+
+    try {
+      const existing = await db.communityFavorite.findUnique({
+        where: { userId_subredditId: { userId, subredditId: sub.id } },
+      });
+
+      if (existing) {
+        await db.communityFavorite.delete({
+          where: { userId_subredditId: { userId, subredditId: sub.id } },
+        });
+        return { action: "unfavorited", subredditId: sub.id, name: sub.name };
+      }
+
+      await db.communityFavorite.create({
+        data: { userId, subredditId: sub.id },
+      });
+      return { action: "favorited", subredditId: sub.id, name: sub.name };
+    } catch (e) {
+      console.error(e);
+      set.status = 500;
+      return { error: "Could not change favorite status" };
     }
   });
