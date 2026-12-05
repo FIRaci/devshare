@@ -90,6 +90,15 @@ const BioEditor = React.memo(function BioEditor({
     emitChange(`${value.slice(0, start)}${inserted}${value.slice(end)}`, start + inserted.length)
   }
 
+  const insertSnippet = (snippet) => {
+    setMode('write')
+    const el = textareaRef.current
+    const start = el?.selectionStart ?? value.length
+    const end = el?.selectionEnd ?? value.length
+    const next = `${value.slice(0, start)}${snippet}${value.slice(end)}`
+    emitChange(next, start + snippet.length)
+  }
+
   const handleInsertLink = (e) => {
     e?.preventDefault?.()
     const rawUrl = linkUrl.trim()
@@ -99,7 +108,7 @@ const BioEditor = React.memo(function BioEditor({
     }
     const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
     const title = linkTitle.trim() || safeUrl.replace(/^https?:\/\//i, '')
-    wrapSelection(`[${title}](${safeUrl})`, '', '')
+    insertSnippet(`[${title}](${safeUrl})`)
     setLinkTitle('')
     setLinkUrl('')
     setShowLinkBar(false)
@@ -185,6 +194,11 @@ const BioEditor = React.memo(function BioEditor({
             title="Insert link"
             onClick={() => {
               setShowEmojis(false)
+              if (!showLinkBar && textareaRef.current) {
+                const { selectionStart, selectionEnd } = textareaRef.current
+                const sel = value.slice(selectionStart, selectionEnd).trim()
+                if (sel) setLinkTitle(sel)
+              }
               setShowLinkBar((s) => !s)
             }}
           >
@@ -210,7 +224,7 @@ const BioEditor = React.memo(function BioEditor({
                     type="button"
                     className="bio-emoji-item"
                     onClick={() => {
-                      wrapSelection(em, '', '')
+                      insertSnippet(em)
                       setShowEmojis(false)
                     }}
                   >

@@ -164,6 +164,7 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
   )
 
   const isMe = me?.username === username
+  const displayBio = isMe && me?.bio !== undefined ? me.bio : profile.bio
   const joinDate = new Date(profile.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const avatarBg = profile.avatarColor ?? '#5C7CFA'
 
@@ -190,17 +191,29 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
             <div className="profile-hero-top">
               <div>
                 <h1 className="profile-username">u/{profile.username}</h1>
-                {profile.bio && (
+                {displayBio && (
                   <div className="profile-bio">
-                    <MarkdownRenderer content={profile.bio} />
+                    <MarkdownRenderer content={displayBio} />
                   </div>
                 )}
-                {!profile.bio && isMe && <p className="profile-bio-empty">No bio yet — add one!</p>}
+                {!displayBio && isMe && <p className="profile-bio-empty">No bio yet — add one!</p>}
               </div>
 
               <div className="profile-hero-actions">
                 {isMe && (
-                  <button className="btn-edit-profile" onClick={() => setShowEdit(true)}>
+                  <button
+                    className="btn-edit-profile"
+                    onClick={() => {
+                      setEditForm({
+                        newUsername: me?.username || profile.username,
+                        bio: displayBio ?? '',
+                        avatarColor: me?.avatarColor ?? profile.avatarColor ?? '#5C7CFA',
+                        avatarUrl: me?.avatarUrl ?? profile.avatarUrl ?? '',
+                        bannerUrl: me?.bannerUrl ?? profile.bannerUrl ?? '',
+                      })
+                      setShowEdit(true)
+                    }}
+                  >
                     <Edit2 size={14}/> Edit Profile
                   </button>
                 )}
