@@ -128,20 +128,27 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
       </div>
 
       <div className="explore-nav-bar">
-        <div className="explore-categories">
-          {EXPLORE_PILLS.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`explore-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(cat.id)}
-            >
-              {cat.label}
-              {filterCounts[cat.id] > 0 && (
-                <span className="cat-count-badge">{filterCounts[cat.id]}</span>
-              )}
-            </button>
-          ))}
+        <div className="explore-categories-marquee" aria-label="Community categories billboard">
+          <div className="explore-marquee-track">
+            {[0, 1].map((dupIdx) => (
+              <div key={dupIdx} className="explore-marquee-group" aria-hidden={dupIdx === 1}>
+                {EXPLORE_PILLS.map((cat) => (
+                  <button
+                    key={`${dupIdx}-${cat.id}`}
+                    type="button"
+                    tabIndex={dupIdx === 1 ? -1 : undefined}
+                    className={`explore-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
+                    onClick={() => setSelectedCategory(cat.id)}
+                  >
+                    {cat.label}
+                    {filterCounts[cat.id] > 0 && (
+                      <span className="cat-count-badge">{filterCounts[cat.id]}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
 
         <button type="button" className="btn-post btn-create-community" onClick={onCreateSubClick}>
