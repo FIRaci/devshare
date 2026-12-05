@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import { db } from "../db";
 import { fetchLinkPreview } from "../utils/link-preview-helper";
+import { getEffectiveMemberState } from "../utils/community-moderation";
 
 export const commentRoutes = new Elysia({ prefix: "/comments" })
   // GET comments for a post
@@ -27,12 +28,33 @@ export const commentRoutes = new Elysia({ prefix: "/comments" })
     });
   })
 
-  .post("/", async ({ body, userId, set }) => {
+  .post("/", async ({ body, userId, userRole, set }: any) => {
     if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-    const post = await db.post.findUnique({ where: { id: body.postId } });
+    const post = await db.post.findUnique({
+      where: { id: body.postId },
+      include: { subreddit: { include: { moderators: { select: { id: true } } } } },
+    });
     if (!post) {
       set.status = 400;
       return { error: "Post not found" };
+    }
+
+    const isSubMod =
+      userRole === "ADMIN" ||
+      post.subreddit.creatorId === userId ||
+      post.subreddit.moderators.some((m) => m.id === userId);
+    if (!isSubMod) {
+      const mState = await getEffectiveMemberState(post.subredditId, userId);
+      if (mState.isBanned) {
+        set.status = 403;
+        return { error: `You are banned from d/${post.subreddit.name}` };
+      }
+      if (!mState.canComment) {
+        set.status = 403;
+        return {
+          error: `Commenting is restricted for your account in d/${post.subreddit.name}${mState.reason ? `: ${mState.reason}` : ""}`,
+        };
+      }
     }
 
     try {
@@ -105,8 +127,29 @@ export const commentRoutes = new Elysia({ prefix: "/comments" })
     })
   })
 
-  .post("/:id/vote", async ({ params: { id }, body, userId, set }) => {
+  .post("/:id/vote", async ({ params: { id }, body, userId, userRole, set }: any) => {
     if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+
+    const comment = await db.comment.findUnique({
+      where: { id },
+      include: { post: { include: { subreddit: { include: { moderators: { select: { id: true } } } } } } },
+    });
+    if (!comment) {
+      set.status = 404;
+      return { error: "Comment not found" };
+    }
+
+    const isSubMod =
+      userRole === "ADMIN" ||
+      comment.post.subreddit.creatorId === userId ||
+      comment.post.subreddit.moderators.some((m) => m.id === userId);
+    if (!isSubMod) {
+      const mState = await getEffectiveMemberState(comment.post.subredditId, userId);
+      if (mState.isBanned || !mState.canVote) {
+        set.status = 403;
+        return { error: `Voting is restricted for your account in d/${comment.post.subreddit.name}` };
+      }
+    }
 
     try {
       await db.$transaction(async (tx) => {

@@ -3,18 +3,11 @@ import { db, getCached, setCache, invalidateCache } from "../db";
 import { normalizeTags, sanitizeCategory } from "../utils/tag-helper";
 import { invalidateBm25Index } from "../utils/bm25-search";
 import { enqueuePostVectorSync } from "../utils/vector-sync";
-
-function isSubAdmin(
-  sub: { creatorId: string | null; moderators: Array<{ id: string }> },
-  userId: string | null,
-  userRole: string | null
-): boolean {
-  if (!userId) return false;
-  if (userRole === "ADMIN" || sub.creatorId === userId) return true;
-  return sub.moderators.some((m) => m.id === userId);
-}
+import { getEffectiveMemberState, isSubAdmin } from "../utils/community-moderation";
+import { communityMemberRoutes } from "./community-members";
 
 export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
+  .use(communityMemberRoutes)
   .get("/", async () => {
     const cached = getCached<any>('subs:all');
     if (cached) return cached;
@@ -73,33 +66,6 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
     });
     if (!sub) { set.status = 404; return { error: "Subreddit not found" }; }
     return sub.moderators;
-  })
-
-  // GET members - list subscribers with roles
-  .get("/:name/members", async ({ params: { name }, set }) => {
-    const sub = await db.subreddit.findUnique({
-      where: { name },
-      include: {
-        creator: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } },
-        moderators: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } },
-        subscribers: {
-          include: { user: { select: { id: true, username: true, avatarColor: true, avatarUrl: true, karma: true } } },
-          orderBy: { createdAt: "desc" },
-          take: 50
-        }
-      }
-    });
-    if (!sub) { set.status = 404; return { error: "Subreddit not found" }; }
-
-    const modIds = new Set(sub.moderators.map(m => m.id));
-    const members = sub.subscribers.map(s => ({
-      ...s.user,
-      role: s.user.id === sub.creator?.id ? 'OWNER' : modIds.has(s.user.id) ? 'MODERATOR' : 'MEMBER',
-      joinedAt: s.createdAt
-    }));
-    // Ensure creator is always first
-    members.sort((a, b) => a.role === 'OWNER' ? -1 : b.role === 'OWNER' ? 1 : 0);
-    return members;
   })
 
   .patch("/:name", async ({ params: { name }, body, userId, userRole, set }) => {
@@ -346,12 +312,20 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
           where: { userId_subredditId: { userId, subredditId: sub.id } }
         });
         return { action: "left" };
-      } else {
-        await db.subscription.create({
-          data: { userId, subredditId: sub.id }
-        });
-        return { action: "joined" };
       }
+
+      const memberState = await getEffectiveMemberState(sub.id, userId);
+      if (memberState.isBanned) {
+        set.status = 403;
+        return {
+          error: `You are banned from d/${sub.name}${memberState.reason ? `: ${memberState.reason}` : ""}`,
+        };
+      }
+
+      await db.subscription.create({
+        data: { userId, subredditId: sub.id }
+      });
+      return { action: "joined" };
     } catch (e) {
       console.error(e);
       set.status = 500;

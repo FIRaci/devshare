@@ -7,6 +7,7 @@ import { getToken } from './api'
 import { COMMUNITY_CATEGORY_LIST } from './community-categories'
 import { PostTagInput } from './post-tag-input'
 import { SubApprovalsPane } from './sub-approvals-pane'
+import { SubMembersPane } from './sub-members-pane'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
@@ -326,23 +327,17 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
             )}
 
             {tab === 'members' && (
-              <div className="settings-pane-scroll">
-                <h4 className="settings-pane-title">Members ({members.length})</h4>
-                {members.length === 0 ? (
-                  <p style={{ color: 'var(--text-2)', fontSize: 13 }}>No members yet.</p>
-                ) : (
-                  members.map((m) => (
-                    <div key={m.id} className="settings-member-row">
-                      <UserAvatar user={m} size={28} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ fontSize: 13, fontWeight: 600 }}>u/{m.username}</span>
-                        <span style={{ fontSize: 11, color: 'var(--text-2)', marginLeft: 6 }}>({m.role})</span>
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{m.karma} karma</span>
-                    </div>
-                  ))
-                )}
-              </div>
+              <SubMembersPane
+                subredditName={subredditName}
+                members={members}
+                currentUser={user}
+                isOwnerOrAdmin={isOwnerOrAdmin}
+                isSubAdmin={isSubAdmin}
+                onChanged={() => {
+                  fetchMembers()
+                  onSaved?.()
+                }}
+              />
             )}
 
             {tab === 'moderators' && (

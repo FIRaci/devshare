@@ -5,6 +5,7 @@ import { enqueuePostVectorSync } from "../utils/vector-sync";
 import { invalidateBm25Index } from "../utils/bm25-search";
 import { fetchLinkPreview } from "../utils/link-preview-helper";
 import { normalizeTag, normalizeTags } from "../utils/tag-helper";
+import { getEffectiveMemberState } from "../utils/community-moderation";
 
 export const postRoutes = new Elysia({ prefix: "/posts" })
   // GET all post + community tags with counts
@@ -263,8 +264,25 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
         userRole === "ADMIN" ||
         subreddit.creatorId === userId ||
         subreddit.moderators.some((m) => m.id === userId);
+
+      const memberState = isCommunityAdmin
+        ? null
+        : await getEffectiveMemberState(subreddit.id, userId);
+      if (memberState?.isBanned) {
+        set.status = 403;
+        return { error: `You are banned from d/${subreddit.name}` };
+      }
+      if (memberState && !memberState.canPost) {
+        set.status = 403;
+        return {
+          error: `Posting is restricted for your account in d/${subreddit.name}${memberState.reason ? `: ${memberState.reason}` : ""}`,
+        };
+      }
+
       const initialStatus =
-        subreddit.requirePostApproval && !isCommunityAdmin ? "PENDING" : "APPROVED";
+        !isCommunityAdmin && (subreddit.requirePostApproval || memberState?.requireApproval)
+          ? "PENDING"
+          : "APPROVED";
 
       const post = await db.post.create({
         data: {
@@ -349,12 +367,26 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     })
   })
 
-  .post("/:id/vote", async ({ params: { id }, body, userId, set }) => {
+  .post("/:id/vote", async ({ params: { id }, body, userId, userRole, set }: any) => {
     if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-    const post = await db.post.findUnique({ where: { id } });
+    const post = await db.post.findUnique({
+      where: { id },
+      include: { subreddit: { include: { moderators: { select: { id: true } } } } },
+    });
     if (!post) {
       set.status = 404;
       return { error: "Post not found" };
+    }
+    const isSubMod =
+      userRole === "ADMIN" ||
+      post.subreddit.creatorId === userId ||
+      post.subreddit.moderators.some((m) => m.id === userId);
+    if (!isSubMod) {
+      const mState = await getEffectiveMemberState(post.subredditId, userId);
+      if (mState.isBanned || !mState.canVote) {
+        set.status = 403;
+        return { error: `Voting is restricted for your account in d/${post.subreddit.name}` };
+      }
     }
 
     try {

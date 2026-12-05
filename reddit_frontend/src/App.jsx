@@ -125,8 +125,8 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
   }
   const handleVote=async(type)=>{
     const prev=post.votes; setPost(p=>({...p,votes:applyVote(p.votes,type,user?.id)}))
-    try{const res=await fetch(`${API}/posts/${post.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok) throw new Error('Vote failed')}
-    catch{setPost(p=>({...p,votes:prev}));toast.error('Vote failed')}
+    try{const res=await fetch(`${API}/posts/${post.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok){const d=await res.json().catch(()=>({})); throw new Error(d.error || 'Vote failed')}}
+    catch(err){setPost(p=>({...p,votes:prev}));toast.error(err?.message || 'Vote failed')}
   }
   const handleSave = async (e) => {
     e.stopPropagation()
@@ -200,15 +200,15 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
   }, [fetch2])
   const handleVote=async(type)=>{
     const prev=post.votes; setPost(p=>({...p,votes:applyVote(p.votes,type,user?.id)}))
-    try{const res=await fetch(`${API}/posts/${post.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok) throw new Error('Vote failed')}
-    catch{setPost(p=>({...p,votes:prev}));toast.error('Vote failed')}
+    try{const res=await fetch(`${API}/posts/${post.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok){const d=await res.json().catch(()=>({})); throw new Error(d.error || 'Vote failed')}}
+    catch(err){setPost(p=>({...p,votes:prev}));toast.error(err?.message || 'Vote failed')}
   }
   const submitComment=async(content, attachments)=>{
     if (!user) { onAuthRequired?.(); return }
     const payload = { content, postId: post.id, attachments: attachments.length ? attachments : undefined }
     const r=await fetch(`${API}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify(payload)})
     if(r.ok){toast.success('Commented!');fetch2();setPost(p=>({...p,_count:{...p._count,comments:(p._count?.comments??0)+1}}))}
-    else toast.error('Comment failed')
+    else{const d=await r.json().catch(()=>({})); toast.error(d.error || 'Comment failed')}
   }
 
   return (

@@ -41,6 +41,7 @@ model User {
 
   subscriptions          Subscription[]
   favoriteCommunities    CommunityFavorite[]
+  memberStates           CommunityMemberState[]
   notificationsReceived  Notification[] @relation("UserNotifications")
   notificationsTriggered Notification[] @relation("NotificationActor")
   bookmarks              Bookmark[]
@@ -59,10 +60,11 @@ model Subreddit {
   creatorId String?
   creator   User?   @relation("SubredditCreator", fields: [creatorId], references: [id])
 
-  posts       Post[]
-  moderators  User[]              @relation("SubredditModerators")
-  subscribers Subscription[]
-  favoritedBy CommunityFavorite[]
+  posts        Post[]
+  moderators   User[]                 @relation("SubredditModerators")
+  subscribers  Subscription[]
+  favoritedBy  CommunityFavorite[]
+  memberStates CommunityMemberState[]
 }
 
 model Post {
@@ -185,6 +187,27 @@ model CommunityFavorite {
 
   @@id([userId, subredditId])
   @@index([userId, createdAt])
+}
+
+model CommunityMemberState {
+  id              String    @id @default(cuid())
+  subredditId     String
+  subreddit       Subreddit @relation(fields: [subredditId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canPost         Boolean   @default(true)
+  canComment      Boolean   @default(true)
+  canVote         Boolean   @default(true)
+  requireApproval Boolean   @default(false)
+  isBanned        Boolean   @default(false)
+  mutedUntil      DateTime?
+  reason          String?
+  updatedById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([subredditId, userId])
+  @@index([subredditId, isBanned])
 }
 
 enum NotificationType {
