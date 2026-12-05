@@ -15,6 +15,7 @@ import SubSettingsModal from './sub-settings-modal'
 import ActionModal from './action-modal'
 import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
+import AccountSettingsModal from './account-settings-modal'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
 import { getCategoryLabel } from './community-categories'
@@ -320,7 +321,7 @@ export default function App() {
   const [isExploreView, setIsExploreView] = useState(false)
   const [isAdminView, setIsAdminView] = useState(false)
   const [feedLoading, setFeedLoading] = useState(false)
-  const [sortBy,setSortBy]=useState('new')
+  const [sortBy,setSortBy]=useState(() => user?.defaultFeedSort || 'new')
   const [sortDesc,setSortDesc]=useState(true)
   const [searchQuery,setSearchQuery]=useState('')
   const [leftCollapsed,setLeftCollapsed]=useState(false)
@@ -329,6 +330,7 @@ export default function App() {
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
+  const [showAccountSettings, setShowAccountSettings] = useState(false)
   const [settingsTab, setSettingsTab] = useState('info')
   const [pendingSubCount, setPendingSubCount] = useState(0)
 
@@ -906,11 +908,17 @@ export default function App() {
               </button>
               <AnimatePresence>
                 {showUserMenu&&<motion.div initial={{opacity:0,y:-8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }} className="user-dropdown" onMouseLeave={()=>setShowUserMenu(false)}>
+                  <div className="user-dropdown-head">
+                    <strong>u/{user.username}</strong>
+                    <small>{user.email}</small>
+                  </div>
                   <button onClick={()=>{navProfile(user.username);setShowUserMenu(false)}}>My Profile</button>
+                  <button onClick={()=>{setShowAccountSettings(true);setShowUserMenu(false)}}>Account Settings</button>
                   {user.role === 'ADMIN' && (
                     <button onClick={()=>{navAdmin();setShowUserMenu(false)}} style={{color:'var(--primary)',fontWeight:700}}>Admin Dashboard</button>
                   )}
-                  <button onClick={()=>{logout();setShowUserMenu(false);toast('Logged out')}}>Log Out</button>
+                  <div className="user-dropdown-divider" />
+                  <button className="danger-item" onClick={()=>{logout();setShowUserMenu(false);toast('Logged out')}}>Log Out</button>
                 </motion.div>}
               </AnimatePresence>
             </div>
@@ -1201,6 +1209,18 @@ export default function App() {
             onSaved={() => {
               fetchAll()
               refreshPendingSubCount()
+            }}
+          />
+        )}
+        {showAccountSettings && user && (
+          <AccountSettingsModal
+            key={`account-settings-${user.id}`}
+            isDark={isDark}
+            onToggleTheme={() => setIsDark(d => !d)}
+            onClose={() => setShowAccountSettings(false)}
+            onSaved={(updated) => {
+              if (updated?.defaultFeedSort) setSortBy(updated.defaultFeedSort)
+              fetchAll(false)
             }}
           />
         )}

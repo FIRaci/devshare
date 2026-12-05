@@ -86,8 +86,11 @@ export const commentRoutes = new Elysia({ prefix: "/comments" })
       });
 
       if (body.parentId) {
-        const parentComment = await db.comment.findUnique({ where: { id: body.parentId } });
-        if (parentComment && parentComment.authorId !== userId) {
+        const parentComment = await db.comment.findUnique({
+          where: { id: body.parentId },
+          include: { author: { select: { notifyComments: true } } },
+        });
+        if (parentComment && parentComment.authorId !== userId && parentComment.author.notifyComments) {
           await db.notification.create({
             data: {
               type: "REPLY_TO_COMMENT",
@@ -100,15 +103,21 @@ export const commentRoutes = new Elysia({ prefix: "/comments" })
         }
       } else {
         if (post.authorId !== userId) {
-          await db.notification.create({
-            data: {
-              type: "COMMENT_ON_POST",
-              userId: post.authorId,
-              actorId: userId,
-              postId: post.id,
-              commentId: comment.id
-            }
+          const postAuthor = await db.user.findUnique({
+            where: { id: post.authorId },
+            select: { notifyComments: true },
           });
+          if (postAuthor?.notifyComments !== false) {
+            await db.notification.create({
+              data: {
+                type: "COMMENT_ON_POST",
+                userId: post.authorId,
+                actorId: userId,
+                postId: post.id,
+                commentId: comment.id
+              }
+            });
+          }
         }
       }
 

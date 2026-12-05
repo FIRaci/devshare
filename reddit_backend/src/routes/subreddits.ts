@@ -203,7 +203,7 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
 
       if (nextStatus === "APPROVED") {
         const subscribers = await db.subscription.findMany({
-          where: { subredditId: sub.id, userId: { notIn: [userId, post.authorId] } },
+          where: { subredditId: sub.id, userId: { notIn: [userId, post.authorId] }, user: { notifyPosts: true } },
           select: { userId: true },
         });
         if (subscribers.length > 0) {

@@ -309,7 +309,7 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
 
       if (initialStatus === "APPROVED") {
         const subscribers = await db.subscription.findMany({
-          where: { subredditId: body.subredditId, userId: { not: userId } }
+          where: { subredditId: body.subredditId, userId: { not: userId }, user: { notifyPosts: true } }
         });
         if (subscribers.length > 0) {
           await db.notification.createMany({
@@ -410,19 +410,25 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
       });
 
       if (isNewUpvote && post.authorId !== userId) {
-        const existingNotif = await db.notification.findFirst({
-          where: { userId: post.authorId, actorId: userId, postId: post.id, type: "POST_UPVOTED" }
+        const authorPrefs = await db.user.findUnique({
+          where: { id: post.authorId },
+          select: { notifyUpvotes: true },
         });
-        if (!existingNotif) {
-          await db.notification.create({
-            data: {
-              type: "POST_UPVOTED",
-              userId: post.authorId,
-              actorId: userId,
-              postId: post.id,
-              message: post.title.slice(0, 80),
-            }
+        if (authorPrefs?.notifyUpvotes !== false) {
+          const existingNotif = await db.notification.findFirst({
+            where: { userId: post.authorId, actorId: userId, postId: post.id, type: "POST_UPVOTED" }
           });
+          if (!existingNotif) {
+            await db.notification.create({
+              data: {
+                type: "POST_UPVOTED",
+                userId: post.authorId,
+                actorId: userId,
+                postId: post.id,
+                message: post.title.slice(0, 80),
+              }
+            });
+          }
         }
       }
       invalidateCache("posts:");
