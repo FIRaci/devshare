@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -299,7 +299,7 @@ export default function App() {
   const [profileUser,setProfileUser]=useState(null)
   const [joinedSubs,setJoinedSubs]=useState(new Set())
   const [favoriteSubs,setFavoriteSubs]=useState(new Set())
-  const [sideSubFilter,setSideSubFilter]=useState('all')
+  const [collapsedGroups, setCollapsedGroups] = useState({ owned: false, favorites: false, joined: false, discover: false })
   const [prevUser, setPrevUser] = useState(user)
   const [prevSubs, setPrevSubs] = useState(subreddits)
   if (user !== prevUser || subreddits !== prevSubs) {
@@ -673,13 +673,50 @@ export default function App() {
     [subreddits, user]
   )
 
-  const sidebarCommunities = useMemo(() => {
-    if (!user || sideSubFilter === 'all') return subreddits
-    if (sideSubFilter === 'favorites') return subreddits.filter(s => favoriteSubs.has(s.name))
-    if (sideSubFilter === 'owned') return subreddits.filter(s => ownedSubs.has(s.name))
-    if (sideSubFilter === 'fav_owned') return subreddits.filter(s => favoriteSubs.has(s.name) || ownedSubs.has(s.name))
-    return subreddits
-  }, [subreddits, user, sideSubFilter, favoriteSubs, ownedSubs])
+  const sidebarGroups = useMemo(() => {
+    if (!user) return null
+    const owned = subreddits.filter(s => ownedSubs.has(s.name))
+    const favorites = subreddits.filter(s => favoriteSubs.has(s.name))
+    const joined = subreddits.filter(
+      s => joinedSubs.has(s.name) && !ownedSubs.has(s.name) && !favoriteSubs.has(s.name)
+    )
+    const discover = subreddits.filter(
+      s => !ownedSubs.has(s.name) && !favoriteSubs.has(s.name) && !joinedSubs.has(s.name)
+    )
+    return [
+      { id: 'owned', label: 'Owned', icon: <Crown size={11} color="#F59E0B" />, items: owned, emptyText: 'No owned communities' },
+      { id: 'favorites', label: 'Favorites', icon: <Star size={11} color="#F59E0B" fill="#F59E0B" />, items: favorites, emptyText: 'Star a community to pin here' },
+      { id: 'joined', label: 'Joined', icon: <Users size={11} />, items: joined, emptyText: 'Join communities in Explore' },
+      ...(discover.length > 0 ? [{ id: 'discover', label: 'Other', icon: <Compass size={11} />, items: discover, emptyText: '' }] : []),
+    ]
+  }, [subreddits, user, ownedSubs, favoriteSubs, joinedSubs])
+
+  const renderSidebarSubRow = (sub, keyPrefix = 'all') => {
+    const isFav = favoriteSubs.has(sub.name)
+    const isOwned = ownedSubs.has(sub.name)
+    return (
+      <div key={`${keyPrefix}-${sub.id}`} className={`side-sub-row ${selectedSub === sub.name ? 'active' : ''}`}>
+        <button className={`side-link community-link ${selectedSub === sub.name ? 'active' : ''}`} onClick={() => navSubreddit(sub.name)}>
+          <div className="sub-icon">{sub.name[0].toUpperCase()}</div>
+          <div className="sub-link-info">
+            <span className="sub-name-line">
+              d/{sub.name}
+              {isOwned && <Crown size={11} className="side-owned-icon" title="Owned by you" />}
+            </span>
+            <small>{sub._count?.posts ?? 0} posts</small>
+          </div>
+        </button>
+        <button
+          type="button"
+          className={`sub-fav-btn ${isFav ? 'active' : ''}`}
+          title={isFav ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
+          onClick={(e) => { e.stopPropagation(); toggleFavorite(sub.name) }}
+        >
+          <Star size={13} fill={isFav ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+    )
+  }
 
   const [visibleCount, setVisibleCount] = useState(20)
 
@@ -949,59 +986,38 @@ export default function App() {
                 <p className="side-label">COMMUNITIES</p>
                 <button className="create-sub-btn" onClick={()=>setShowCreateSub(true)} title="Create community"><Plus size={12}/></button>
               </div>
-              {user && (
-                <div className="side-sub-filters">
-                  {[
-                    { id: 'all', label: 'All' },
-                    { id: 'favorites', label: '★ Fav' },
-                    { id: 'owned', label: 'Owned' },
-                    { id: 'fav_owned', label: '★+Own' },
-                  ].map(f => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className={`side-sub-filter-pill ${sideSubFilter === f.id ? 'active' : ''}`}
-                      onClick={() => setSideSubFilter(f.id)}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {sidebarCommunities.length === 0 ? (
-                <p className="side-sub-empty">
-                  {sideSubFilter === 'favorites'
-                    ? 'No favorite communities yet'
-                    : sideSubFilter === 'owned'
-                      ? 'You have not created a community'
-                      : 'No favorite or owned communities yet'}
-                </p>
-              ) : sidebarCommunities.map(sub => {
-                const isFav = favoriteSubs.has(sub.name)
-                const isOwned = ownedSubs.has(sub.name)
-                return (
-                  <div key={sub.id} className={`side-sub-row ${selectedSub === sub.name ? 'active' : ''}`}>
-                    <button className={`side-link community-link ${selectedSub === sub.name ? 'active' : ''}`} onClick={() => navSubreddit(sub.name)}>
-                      <div className="sub-icon">{sub.name[0].toUpperCase()}</div>
-                      <div className="sub-link-info">
-                        <span className="sub-name-line">
-                          d/{sub.name}
-                          {isOwned && <Crown size={11} className="side-owned-icon" title="Owned by you" />}
-                        </span>
-                        <small>{sub._count?.posts ?? 0} posts</small>
+              {sidebarGroups ? (
+                <div className="side-sub-groups">
+                  {sidebarGroups.map((group) => {
+                    const isCollapsed = Boolean(collapsedGroups[group.id])
+                    return (
+                      <div key={group.id} className="side-sub-group">
+                        <button
+                          type="button"
+                          className="side-sub-group-head"
+                          onClick={() => setCollapsedGroups(prev => ({ ...prev, [group.id]: !prev[group.id] }))}
+                        >
+                          <span className="side-sub-group-left">
+                            {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                            {group.icon}
+                            <span>{group.label}</span>
+                          </span>
+                          <span className="side-sub-group-count">{group.items.length}</span>
+                        </button>
+                        {!isCollapsed && (
+                          group.items.length === 0 ? (
+                            group.emptyText && <p className="side-sub-empty">{group.emptyText}</p>
+                          ) : (
+                            group.items.map(sub => renderSidebarSubRow(sub, group.id))
+                          )
+                        )}
                       </div>
-                    </button>
-                    <button
-                      type="button"
-                      className={`sub-fav-btn ${isFav ? 'active' : ''}`}
-                      title={isFav ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
-                      onClick={(e) => { e.stopPropagation(); toggleFavorite(sub.name) }}
-                    >
-                      <Star size={13} fill={isFav ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                )
-              })}
+                    )
+                  })}
+                </div>
+              ) : (
+                subreddits.map(sub => renderSidebarSubRow(sub, 'guest'))
+              )}
             </nav>
           )}
         </aside>
