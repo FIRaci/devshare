@@ -179,6 +179,17 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 lockedSubreddit={!isEdit ? lockedSubreddit : null}
               />
 
+              {!isEdit && currentSub?.requirePostApproval && !(
+                user?.role === 'ADMIN' ||
+                currentSub.creator?.id === user?.id ||
+                currentSub.creatorId === user?.id ||
+                currentSub.moderators?.some(m => m.id === user?.id)
+              ) && (
+                <div className="post-approval-notice">
+                  Moderators in d/{currentSub.name} review new posts before they appear in the public feed.
+                </div>
+              )}
+
               <div className="blog-title-group">
                 <input
                   type="text"

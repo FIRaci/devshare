@@ -11,6 +11,12 @@ enum Role {
   ADMIN
 }
 
+enum PostStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id          String   @id @default(cuid())
   username    String   @unique
@@ -41,13 +47,14 @@ model User {
 }
 
 model Subreddit {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String?
-  category    String   @default("general")
-  tags        String[] @default([])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  description         String?
+  category            String   @default("general")
+  tags                String[] @default([])
+  requirePostApproval Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   creatorId String?
   creator   User?   @relation("SubredditCreator", fields: [creatorId], references: [id])
@@ -59,11 +66,12 @@ model Subreddit {
 }
 
 model Post {
-  id            String   @id @default(cuid())
+  id            String     @id @default(cuid())
   title         String
-  content       String? // Rich markdown text
-  tags          String[] @default([])
-  mediaUrl      String?  // Legacy single media
+  content       String?    // Rich markdown text
+  tags          String[]   @default([])
+  status        PostStatus @default(APPROVED)
+  mediaUrl      String?    // Legacy single media
   mediaType     String?  // Legacy: "IMAGE", "VIDEO"
   attachments   Json?    // Array of { type: "IMAGE"|"VIDEO"|"FILE"|"LINK", url, name?, size?, linkPreview? }
   linkPreview   Json?    // Legacy single link preview
@@ -83,6 +91,7 @@ model Post {
   embedding PostEmbedding?
 
   @@index([subredditId, createdAt])
+  @@index([subredditId, status, createdAt])
   @@index([createdAt])
   @@index([authorId])
 }
@@ -185,6 +194,9 @@ enum NotificationType {
   POST_UPVOTED
   NEW_REPORT
   MOD_ACTION
+  POST_PENDING_APPROVAL
+  POST_APPROVED
+  POST_REJECTED
 }
 
 model Notification {

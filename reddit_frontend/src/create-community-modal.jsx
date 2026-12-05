@@ -16,6 +16,7 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('general')
   const [tags, setTags] = useState([])
+  const [requirePostApproval, setRequirePostApproval] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -45,7 +46,8 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
           name: cleanName,
           description: description.trim(),
           category,
-          tags
+          tags,
+          requirePostApproval
         })
       })
       const data = await res.json()
@@ -123,6 +125,15 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
               rows={3}
               maxLength={300}
             />
+
+            <label className="report-check-item" style={{ padding: '9px 12px' }}>
+              <input
+                type="checkbox"
+                checked={requirePostApproval}
+                onChange={(e) => setRequirePostApproval(e.target.checked)}
+              />
+              <span>Require manual moderator approval before member posts publish</span>
+            </label>
 
             <PostTagInput
               tags={tags}

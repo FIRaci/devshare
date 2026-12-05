@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Settings as SettingsIcon, X, Edit3, Users, Shield, Crown } from 'lucide-react'
+import { Settings as SettingsIcon, X, Edit3, Users, Shield, Crown, ClipboardCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import UserAvatar from './UserAvatar'
 import { getToken } from './api'
 import { COMMUNITY_CATEGORY_LIST } from './community-categories'
 import { PostTagInput } from './post-tag-input'
+import { SubApprovalsPane } from './sub-approvals-pane'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 const bearer = () => getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
@@ -18,19 +19,49 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
   subredditName,
   user,
   subreddits = [],
+  initialTab = 'info',
   onClose,
   onSaved
 }) {
-  const [tab, setTab] = useState('info')
+  const [tab, setTab] = useState(initialTab)
   const [desc, setDesc] = useState('')
   const [category, setCategory] = useState('general')
   const [tags, setTags] = useState([])
+  const [requirePostApproval, setRequirePostApproval] = useState(false)
   const [members, setMembers] = useState([])
+  const [pendingPosts, setPendingPosts] = useState([])
+  const [loadingPending, setLoadingPending] = useState(false)
+  const [busyPostId, setBusyPostId] = useState('')
   const [saving, setSaving] = useState(false)
   const modAddRef = useRef(null)
 
   const currentSub = subreddits.find((s) => s.name === subredditName)
-  const isOwnerOrAdmin = user?.role === 'ADMIN' || currentSub?.creator?.id === user?.id
+  const isOwnerOrAdmin =
+    user?.role === 'ADMIN' ||
+    currentSub?.creator?.id === user?.id ||
+    currentSub?.creatorId === user?.id
+  const isSubAdmin = Boolean(
+    isOwnerOrAdmin || currentSub?.moderators?.some((m) => m.id === user?.id)
+  )
+
+  useEffect(() => {
+    setTab(initialTab || (isOwnerOrAdmin ? 'info' : 'approvals'))
+  }, [initialTab, isOwnerOrAdmin])
+
+  const fetchPendingPosts = useCallback(async () => {
+    if (!isSubAdmin) return
+    setLoadingPending(true)
+    try {
+      const res = await fetch(`${API}/subreddits/${subredditName}/pending-posts`, {
+        headers: { ...bearer() }
+      })
+      if (res.ok) setPendingPosts(await res.json())
+    } catch {
+      // Ignored
+    } finally {
+      setLoadingPending(false)
+    }
+  }, [subredditName, isSubAdmin])
 
   // Fetch initial subreddit details & member roster
   const fetchMembers = useCallback(async () => {
@@ -50,9 +81,11 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       setDesc(currentSub.description || '')
       setCategory(currentSub.category || 'general')
       setTags(Array.isArray(currentSub.tags) ? currentSub.tags : [])
+      setRequirePostApproval(Boolean(currentSub.requirePostApproval))
     }
     fetchMembers()
-  }, [currentSub, fetchMembers])
+    fetchPendingPosts()
+  }, [currentSub, fetchMembers, fetchPendingPosts])
 
   // Close on Escape key
   useEffect(() => {
@@ -70,7 +103,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       const r = await fetch(`${API}/subreddits/${subredditName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...bearer() },
-        body: JSON.stringify({ description: desc, category, tags })
+        body: JSON.stringify({ description: desc, category, tags, requirePostApproval })
       })
       if (r.ok) {
         toast.success('Saved!', { id: tid })
@@ -83,6 +116,27 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       toast.error('Failed to save', { id: tid })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleModeratePost = async (postId, action) => {
+    setBusyPostId(postId)
+    const tid = toast.loading(action === 'APPROVE' ? 'Approving post...' : 'Declining post...')
+    try {
+      const res = await fetch(`${API}/subreddits/${subredditName}/posts/${postId}/moderate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...bearer() },
+        body: JSON.stringify({ action })
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.error || 'Action failed')
+      toast.success(action === 'APPROVE' ? 'Post approved & published!' : 'Post rejected', { id: tid })
+      setPendingPosts((prev) => prev.filter((p) => p.id !== postId))
+      onSaved?.()
+    } catch (e) {
+      toast.error(e.message || 'Failed to moderate post', { id: tid })
+    } finally {
+      setBusyPostId('')
     }
   }
 
@@ -160,7 +214,8 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
           {/* Settings Left Tabs */}
           <div className="settings-tabs">
             {[
-              { id: 'info', label: 'Info', icon: <Edit3 size={14} /> },
+              ...(isOwnerOrAdmin ? [{ id: 'info', label: 'Info', icon: <Edit3 size={14} /> }] : []),
+              ...(isSubAdmin ? [{ id: 'approvals', label: 'Approvals', icon: <ClipboardCheck size={14} />, badge: pendingPosts.length }] : []),
               { id: 'members', label: 'Members', icon: <Users size={14} /> },
               { id: 'moderators', label: 'Moderators', icon: <Shield size={14} /> }
             ].map((t) => (
@@ -171,14 +226,15 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                 className={`settings-tab ${tab === t.id ? 'active' : ''}`}
               >
                 {t.icon}
-                {t.label}
+                <span style={{ flex: 1 }}>{t.label}</span>
+                {t.badge > 0 && <span className="settings-tab-badge">{t.badge}</span>}
               </button>
             ))}
           </div>
 
           {/* Settings Right Tab Pane */}
           <div className="settings-pane">
-            {tab === 'info' && (
+            {tab === 'info' && isOwnerOrAdmin && (
               <div className="settings-pane-inner">
                 <div className="settings-pane-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div>
@@ -194,10 +250,51 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                     <textarea
                       value={desc}
                       onChange={(e) => setDesc(e.target.value)}
-                      rows={4}
+                      rows={3}
                       maxLength={500}
                       placeholder="Describe your community rules, mission, and topics..."
                     />
+                  </div>
+                  <div className="settings-approval-card">
+                    <div className="settings-approval-head">
+                      <div>
+                        <div className="settings-approval-title">Post Approval Mode</div>
+                        <div className="settings-approval-desc">
+                          {requirePostApproval
+                            ? 'Manual review: member posts require moderator approval.'
+                            : 'Auto-approve: member posts publish immediately.'}
+                        </div>
+                      </div>
+                      {isSubAdmin && (
+                        <button
+                          type="button"
+                          className="btn-outline settings-open-queue-btn"
+                          onClick={() => setTab('approvals')}
+                        >
+                          <ClipboardCheck size={13} /> Queue ({pendingPosts.length})
+                        </button>
+                      )}
+                    </div>
+                    <div className="settings-approval-options">
+                      <label className={`settings-approval-opt ${!requirePostApproval ? 'active' : ''}`}>
+                        <input
+                          type="radio"
+                          name="approvalMode"
+                          checked={!requirePostApproval}
+                          onChange={() => setRequirePostApproval(false)}
+                        />
+                        <span>Auto-approve posts</span>
+                      </label>
+                      <label className={`settings-approval-opt ${requirePostApproval ? 'active' : ''}`}>
+                        <input
+                          type="radio"
+                          name="approvalMode"
+                          checked={requirePostApproval}
+                          onChange={() => setRequirePostApproval(true)}
+                        />
+                        <span>Manual review required</span>
+                      </label>
+                    </div>
                   </div>
                   <PostTagInput
                     tags={tags}
@@ -216,6 +313,16 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                   </button>
                 </div>
               </div>
+            )}
+
+            {tab === 'approvals' && isSubAdmin && (
+              <SubApprovalsPane
+                pendingPosts={pendingPosts}
+                requirePostApproval={requirePostApproval}
+                busyPostId={busyPostId}
+                loading={loadingPending}
+                onModeratePost={handleModeratePost}
+              />
             )}
 
             {tab === 'members' && (

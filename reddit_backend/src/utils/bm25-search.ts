@@ -44,6 +44,7 @@ async function ensureBm25Index(): Promise<void> {
   }
 
   const posts = await db.post.findMany({
+    where: { status: "APPROVED" },
     select: {
       id: true,
       title: true,

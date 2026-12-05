@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -329,6 +329,8 @@ export default function App() {
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
+  const [settingsTab, setSettingsTab] = useState('info')
+  const [pendingSubCount, setPendingSubCount] = useState(0)
 
   const deferredSearch = useDeferredValue(searchQuery)
 
@@ -502,6 +504,12 @@ export default function App() {
       setIsAdminView(false)
     })
   }, [navigateTo])
+
+  const openSubApprovals = useCallback((subName) => {
+    navSubreddit(subName)
+    setSettingsTab('approvals')
+    setShowSubSettings(true)
+  }, [navSubreddit])
 
   const navPost = useCallback((post) => {
     navigateTo(`/p/${post.id}`, () => {
@@ -682,6 +690,39 @@ export default function App() {
     [subreddits, selectedSub]
   )
 
+  const isSelectedSubOwnerOrAdmin = Boolean(
+    user &&
+      selectedSubObj &&
+      (user.role === 'ADMIN' ||
+        selectedSubObj.creator?.id === user.id ||
+        selectedSubObj.creatorId === user.id)
+  )
+
+  const isSelectedSubModerator = Boolean(
+    isSelectedSubOwnerOrAdmin ||
+      (user && selectedSubObj?.moderators?.some(m => m.id === user.id))
+  )
+
+  const refreshPendingSubCount = useCallback(async () => {
+    if (!user || !selectedSub || !isSelectedSubModerator) {
+      setPendingSubCount(0)
+      return
+    }
+    try {
+      const res = await fetch(`${API}/subreddits/${selectedSub}/pending-posts`, { headers: { ...bearer() } })
+      if (res.ok) {
+        const list = await res.json()
+        setPendingSubCount(Array.isArray(list) ? list.length : 0)
+      }
+    } catch {
+      // Ignored
+    }
+  }, [user, selectedSub, isSelectedSubModerator])
+
+  useEffect(() => {
+    refreshPendingSubCount()
+  }, [refreshPendingSubCount])
+
   const handleOpenCreatePost = () => {
     if (!user) {
       setShowAuth(true)
@@ -784,15 +825,21 @@ export default function App() {
                         const actorName = n.actor?.username ? `u/${n.actor.username}` : 'System'
                         const label = n.type === 'POST_IN_SUBREDDIT'
                           ? `${actorName} posted in ${n.subredditName ? `d/${n.subredditName}` : 'a community you follow'}`
-                          : n.type === 'COMMENT_ON_POST'
-                            ? `${actorName} commented on your post`
-                            : n.type === 'REPLY_TO_COMMENT'
-                              ? `${actorName} replied to your comment`
-                              : n.type === 'POST_UPVOTED'
-                                ? `${actorName} upvoted "${n.message || 'your post'}"`
-                                : n.type === 'NEW_REPORT'
-                                  ? (n.message || `${actorName} submitted a new report`)
-                                  : (n.message || 'Moderation update on your content')
+                          : n.type === 'POST_PENDING_APPROVAL'
+                            ? `${actorName} submitted "${n.message || 'a post'}" for approval in ${n.subredditName ? `d/${n.subredditName}` : 'your community'}`
+                            : n.type === 'POST_APPROVED'
+                              ? `Your post "${n.message || 'article'}" in ${n.subredditName ? `d/${n.subredditName}` : 'community'} was approved`
+                              : n.type === 'POST_REJECTED'
+                                ? `Your post "${n.message || 'article'}" in ${n.subredditName ? `d/${n.subredditName}` : 'community'} was declined`
+                                : n.type === 'COMMENT_ON_POST'
+                                  ? `${actorName} commented on your post`
+                                  : n.type === 'REPLY_TO_COMMENT'
+                                    ? `${actorName} replied to your comment`
+                                    : n.type === 'POST_UPVOTED'
+                                      ? `${actorName} upvoted "${n.message || 'your post'}"`
+                                      : n.type === 'NEW_REPORT'
+                                        ? (n.message || `${actorName} submitted a new report`)
+                                        : (n.message || 'Moderation update on your content')
                         const isClickable = Boolean(n.postId || n.subredditName || n.type === 'NEW_REPORT')
                         return (
                           <div key={n.id} className={`notif-item ${!n.isRead?'unread':''}`}
@@ -804,6 +851,12 @@ export default function App() {
                               }
                               if (n.type === 'NEW_REPORT' && user?.role === 'ADMIN') {
                                 navAdmin()
+                                setShowNotifs(false)
+                              } else if (n.type === 'POST_PENDING_APPROVAL' && n.subredditName) {
+                                openSubApprovals(n.subredditName)
+                                setShowNotifs(false)
+                              } else if (n.type === 'POST_REJECTED' && n.subredditName) {
+                                navSubreddit(n.subredditName)
                                 setShowNotifs(false)
                               } else if (n.postId) {
                                 fetch(`${API}/posts/${n.postId}`).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
@@ -1013,9 +1066,31 @@ export default function App() {
                         <Star size={13} fill={favoriteSubs.has(selectedSub) ? '#F59E0B' : 'none'} />
                         {favoriteSubs.has(selectedSub) ? 'Favorited' : 'Favorite'}
                       </button>
-                      {(user?.role === 'ADMIN' || selectedSubObj.creator?.id === user?.id) && (
+                      {isSelectedSubModerator && (
+                        <button
+                          className={`action-btn review-queue-btn ${pendingSubCount > 0 ? 'has-pending' : ''}`}
+                          onClick={() => {
+                            setSettingsTab('approvals')
+                            setShowSubSettings(true)
+                          }}
+                          title="Review pending posts in this community"
+                        >
+                          <ClipboardCheck size={14} /> Review Posts
+                          {pendingSubCount > 0 && <span className="review-queue-badge">{pendingSubCount}</span>}
+                        </button>
+                      )}
+                      {isSelectedSubOwnerOrAdmin && (
                         <>
-                          <button className="action-btn" onClick={() => setShowSubSettings(true)} style={{color:'var(--text-2)'}}><SettingsIcon size={14}/> Settings</button>
+                          <button
+                            className="action-btn"
+                            onClick={() => {
+                              setSettingsTab('info')
+                              setShowSubSettings(true)
+                            }}
+                            style={{color:'var(--text-2)'}}
+                          >
+                            <SettingsIcon size={14}/> Settings
+                          </button>
                           <button className="action-btn" onClick={() => setActionModal({ type: 'DELETE_SUB', post: { subreddit: { name: selectedSub } } })} style={{color:'var(--red)'}}><X size={14}/> Delete</button>
                         </>
                       )}
@@ -1085,7 +1160,10 @@ export default function App() {
             lockedSubreddit={selectedSubObj}
             user={user}
             onClose={() => setShowCreatePost(false)}
-            onSuccess={() => fetchAll()}
+            onSuccess={(created) => {
+              if (created?.status !== 'PENDING') fetchAll()
+              else refreshPendingSubCount()
+            }}
             onExploreRedirect={navExplore}
           />
         )}
@@ -1118,8 +1196,12 @@ export default function App() {
             subredditName={selectedSub}
             user={user}
             subreddits={subreddits}
+            initialTab={settingsTab}
             onClose={() => setShowSubSettings(false)}
-            onSaved={() => fetchAll()}
+            onSaved={() => {
+              fetchAll()
+              refreshPendingSubCount()
+            }}
           />
         )}
         {actionModal && (

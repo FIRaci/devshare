@@ -187,7 +187,11 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
         return
       }
       clearArticleDraft(draftKey)
-      toast.success(isEdit ? 'Article updated!' : 'Article published!', { id: tId })
+      if (d?.status === 'PENDING') {
+        toast.success('Submitted for moderator approval! You will be notified once reviewed.', { id: tId })
+      } else {
+        toast.success(isEdit ? 'Article updated!' : 'Article published!', { id: tId })
+      }
       onSuccess?.(d)
       onClose()
     } catch {
