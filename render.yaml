@@ -9,18 +9,16 @@ databases:
     postgresMajorVersion: "16"
 
 services:
-  # 1. Backend Web Service (Bun + Elysia + Prisma)
+  # 1. Backend Web Service (Node.js + Express + Prisma)
   - type: web
     name: devshare-backend
     runtime: node
     plan: free
     region: oregon
     rootDir: reddit_backend
-    buildCommand: bun install && bunx prisma generate
-    startCommand: bunx prisma db push --accept-data-loss && bun run src/seed.ts && bun run src/index.ts
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
+    startCommand: npx prisma db push --accept-data-loss && npm run seed && npm start
     envVars:
-      - key: BUN_VERSION
-        value: latest
       - key: DATABASE_URL
         fromDatabase:
           name: devshare-db
@@ -34,11 +32,11 @@ services:
       - key: BOT_ENABLED
         value: "true"
       - key: BOT_POST_INTERVAL_HOURS
-        value: "24"
+        value: "2"
       - key: BOT_ENGAGE_INTERVAL_MINUTES
-        value: "30"
+        value: "20"
       - key: BOT_MAX_POSTS
-        value: "200"
+        value: "500"
       - key: BOT_CRON_SECRET
         generateValue: true
 

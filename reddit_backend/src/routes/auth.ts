@@ -1,5 +1,9 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
+import { z } from "zod";
 import { db } from "../db";
+import { signJwt } from "../utils/jwt";
+import { hashPassword, verifyPassword } from "../utils/password";
+import { asyncHandler, validateBody } from "../utils/validate";
 
 const ACCOUNT_SELECT = {
   id: true,
@@ -19,59 +23,97 @@ const ACCOUNT_SELECT = {
   createdAt: true,
 };
 
-export const authRoutes = new Elysia({ prefix: "/auth" })
-  .post("/register", async ({ body, set, jwt }) => {
+const registerSchema = z.object({
+  username: z.string().min(3).max(20),
+  email: z.string().email(),
+  password: z.string().min(6),
+});
+
+const loginSchema = z.object({
+  identifier: z.string().min(1),
+  password: z.string().min(1),
+});
+
+const updateAccountSchema = z.object({
+  username: z.string().min(3).max(20).optional(),
+  email: z.string().email().optional(),
+  bio: z.string().max(1000).optional(),
+  avatarColor: z.string().optional(),
+  avatarUrl: z.string().optional(),
+  bannerUrl: z.string().optional(),
+  defaultFeedSort: z.enum(["hot", "new", "top"]).optional(),
+  notifyComments: z.boolean().optional(),
+  notifyUpvotes: z.boolean().optional(),
+  notifyPosts: z.boolean().optional(),
+  showOnlineStats: z.boolean().optional(),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(6).max(100),
+});
+
+const deleteAccountSchema = z.object({
+  password: z.string().min(1),
+});
+
+const updateProfileSchema = z.object({
+  newUsername: z.string().min(3).max(20).optional(),
+  bio: z.string().max(1000).optional(),
+  avatarColor: z.string().optional(),
+  avatarUrl: z.string().optional(),
+  bannerUrl: z.string().optional(),
+});
+
+export const authRoutes = Router();
+
+authRoutes.post(
+  "/register",
+  validateBody(registerSchema),
+  asyncHandler(async (req, res) => {
+    const { username, email, password } = req.body;
     const existing = await db.user.findFirst({
-      where: { OR: [{ username: body.username }, { email: body.email }] }
+      where: { OR: [{ username }, { email }] },
     });
     if (existing) {
-      set.status = 400;
-      return { error: "Account with that username or email already exists" };
+      return res.status(400).json({ error: "Account with that username or email already exists" });
     }
     try {
-      const hashedPassword = await Bun.password.hash(body.password);
+      const hashedPassword = await hashPassword(password);
       const user = await db.user.create({
-        data: {
-          username: body.username,
-          email: body.email,
-          password: hashedPassword,
-        },
+        data: { username, email, password: hashedPassword },
         select: ACCOUNT_SELECT,
       });
-      const token = await jwt.sign({ id: user.id, role: user.role });
-      return { user, token, message: "Account created successfully" };
+      const token = signJwt({ id: user.id, role: user.role });
+      return res.json({ user, token, message: "Account created successfully" });
     } catch (e) {
       console.error(e);
-      set.status = 500;
-      return { error: "Failed to create account" };
+      return res.status(500).json({ error: "Failed to create account" });
     }
-  }, {
-    body: t.Object({
-      username: t.String({ minLength: 3, maxLength: 20 }),
-      email: t.String({ format: "email" }),
-      password: t.String({ minLength: 6 }),
-    })
   })
+);
 
-  .post("/login", async ({ body, set, jwt }) => {
+authRoutes.post(
+  "/login",
+  validateBody(loginSchema),
+  asyncHandler(async (req, res) => {
+    const { identifier, password } = req.body;
     const user = await db.user.findFirst({
-      where: { OR: [{ username: body.identifier }, { email: body.identifier }] },
+      where: { OR: [{ username: identifier }, { email: identifier }] },
       include: {
         subscriptions: true,
         favoriteCommunities: { select: { subredditId: true } },
-      }
+      },
     });
     if (!user) {
-      set.status = 401;
-      return { error: "Invalid credentials" };
+      return res.status(401).json({ error: "Invalid credentials" });
     }
-    const valid = await Bun.password.verify(body.password, user.password);
+    const valid = await verifyPassword(password, user.password);
     if (!valid) {
-      set.status = 401;
-      return { error: "Invalid credentials" };
+      return res.status(401).json({ error: "Invalid credentials" });
     }
-    const token = await jwt.sign({ id: user.id, role: user.role });
-    return {
+    const token = signJwt({ id: user.id, role: user.role });
+    return res.json({
       token,
       user: {
         id: user.id,
@@ -92,17 +134,16 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         subscriptions: user.subscriptions,
         favoriteCommunities: user.favoriteCommunities,
       },
-      message: "Login successful"
-    };
-  }, {
-    body: t.Object({
-      identifier: t.String({ minLength: 1 }),
-      password: t.String({ minLength: 1 }),
-    })
+      message: "Login successful",
+    });
   })
+);
 
-  .get("/account", async ({ userId, set }: any) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+authRoutes.get(
+  "/account",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
     const user = await db.user.findUnique({
       where: { id: userId },
       select: {
@@ -110,161 +151,158 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         _count: { select: { posts: true, comments: true, bookmarks: true, subscriptions: true } },
       },
     });
-    if (!user) { set.status = 404; return { error: "User not found" }; }
-    return user;
+    if (!user) return res.status(404).json({ error: "User not found" });
+    return res.json(user);
   })
+);
 
-  .patch(
-    "/account",
-    async ({ body, userId, set }: any) => {
-      if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-      const current = await db.user.findUnique({ where: { id: userId } });
-      if (!current) { set.status = 404; return { error: "User not found" }; }
+authRoutes.patch(
+  "/account",
+  validateBody(updateAccountSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const current = await db.user.findUnique({ where: { id: userId } });
+    if (!current) return res.status(404).json({ error: "User not found" });
 
-      const nextUsername = body.username?.trim();
-      if (nextUsername && nextUsername.toLowerCase() !== current.username.toLowerCase()) {
-        const dupUser = await db.user.findFirst({
-          where: { username: { equals: nextUsername, mode: "insensitive" }, id: { not: userId } },
-        });
-        if (dupUser) { set.status = 400; return { error: "Username is already taken" }; }
-      }
-
-      const nextEmail = body.email?.trim().toLowerCase();
-      if (nextEmail && nextEmail.toLowerCase() !== current.email.toLowerCase()) {
-        const dupEmail = await db.user.findFirst({
-          where: { email: { equals: nextEmail, mode: "insensitive" }, id: { not: userId } },
-        });
-        if (dupEmail) { set.status = 400; return { error: "Email is already registered" }; }
-      }
-
-      const updated = await db.user.update({
-        where: { id: userId },
-        data: {
-          username: nextUsername ?? undefined,
-          email: nextEmail ?? undefined,
-          bio: body.bio !== undefined ? body.bio : undefined,
-          avatarColor: body.avatarColor ?? undefined,
-          avatarUrl: body.avatarUrl !== undefined ? body.avatarUrl : undefined,
-          bannerUrl: body.bannerUrl !== undefined ? body.bannerUrl : undefined,
-          defaultFeedSort: body.defaultFeedSort ?? undefined,
-          notifyComments: body.notifyComments !== undefined ? body.notifyComments : undefined,
-          notifyUpvotes: body.notifyUpvotes !== undefined ? body.notifyUpvotes : undefined,
-          notifyPosts: body.notifyPosts !== undefined ? body.notifyPosts : undefined,
-          showOnlineStats: body.showOnlineStats !== undefined ? body.showOnlineStats : undefined,
-        },
-        select: {
-          ...ACCOUNT_SELECT,
-          _count: { select: { posts: true, comments: true, bookmarks: true, subscriptions: true } },
-        },
+    const body = req.body;
+    const nextUsername = body.username?.trim();
+    if (nextUsername && nextUsername.toLowerCase() !== current.username.toLowerCase()) {
+      const dupUser = await db.user.findFirst({
+        where: { username: { equals: nextUsername, mode: "insensitive" }, id: { not: userId } },
       });
-      return updated;
-    },
-    {
-      body: t.Object({
-        username: t.Optional(t.String({ minLength: 3, maxLength: 20 })),
-        email: t.Optional(t.String({ format: "email" })),
-        bio: t.Optional(t.String({ maxLength: 1000 })),
-        avatarColor: t.Optional(t.String()),
-        avatarUrl: t.Optional(t.String()),
-        bannerUrl: t.Optional(t.String()),
-        defaultFeedSort: t.Optional(t.Union([t.Literal("hot"), t.Literal("new"), t.Literal("top")])),
-        notifyComments: t.Optional(t.Boolean()),
-        notifyUpvotes: t.Optional(t.Boolean()),
-        notifyPosts: t.Optional(t.Boolean()),
-        showOnlineStats: t.Optional(t.Boolean()),
-      }),
+      if (dupUser) return res.status(400).json({ error: "Username is already taken" });
     }
-  )
 
-  .patch(
-    "/account/password",
-    async ({ body, userId, set }: any) => {
-      if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-      const user = await db.user.findUnique({ where: { id: userId } });
-      if (!user) { set.status = 404; return { error: "User not found" }; }
-
-      const ok = await Bun.password.verify(body.currentPassword, user.password);
-      if (!ok) {
-        set.status = 400;
-        return { error: "Current password is incorrect" };
-      }
-
-      const hashedPassword = await Bun.password.hash(body.newPassword);
-      await db.user.update({ where: { id: userId }, data: { password: hashedPassword } });
-      return { message: "Password updated successfully" };
-    },
-    {
-      body: t.Object({
-        currentPassword: t.String({ minLength: 1 }),
-        newPassword: t.String({ minLength: 6, maxLength: 100 }),
-      }),
-    }
-  )
-
-  .delete(
-    "/account",
-    async ({ body, userId, set }: any) => {
-      if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-      const user = await db.user.findUnique({ where: { id: userId } });
-      if (!user) { set.status = 404; return { error: "User not found" }; }
-
-      const ok = await Bun.password.verify(body.password, user.password);
-      if (!ok) {
-        set.status = 400;
-        return { error: "Password verification failed" };
-      }
-
-      await db.$transaction(async (tx) => {
-        await tx.report.deleteMany({ where: { reporterId: userId } });
-        await tx.subreddit.updateMany({ where: { creatorId: userId }, data: { creatorId: null } });
-        await tx.user.delete({ where: { id: userId } });
+    const nextEmail = body.email?.trim().toLowerCase();
+    if (nextEmail && nextEmail.toLowerCase() !== current.email.toLowerCase()) {
+      const dupEmail = await db.user.findFirst({
+        where: { email: { equals: nextEmail, mode: "insensitive" }, id: { not: userId } },
       });
-      return { message: "Account permanently deleted" };
-    },
-    {
-      body: t.Object({
-        password: t.String({ minLength: 1 }),
-      }),
+      if (dupEmail) return res.status(400).json({ error: "Email is already registered" });
     }
-  )
 
-  .get("/me/:username", async ({ params: { username }, set }) => {
-    const user = await db.user.findFirst({
-      where: { username: { equals: username, mode: "insensitive" } },
+    const updated = await db.user.update({
+      where: { id: userId },
+      data: {
+        username: nextUsername ?? undefined,
+        email: nextEmail ?? undefined,
+        bio: body.bio !== undefined ? body.bio : undefined,
+        avatarColor: body.avatarColor ?? undefined,
+        avatarUrl: body.avatarUrl !== undefined ? body.avatarUrl : undefined,
+        bannerUrl: body.bannerUrl !== undefined ? body.bannerUrl : undefined,
+        defaultFeedSort: body.defaultFeedSort ?? undefined,
+        notifyComments: body.notifyComments !== undefined ? body.notifyComments : undefined,
+        notifyUpvotes: body.notifyUpvotes !== undefined ? body.notifyUpvotes : undefined,
+        notifyPosts: body.notifyPosts !== undefined ? body.notifyPosts : undefined,
+        showOnlineStats: body.showOnlineStats !== undefined ? body.showOnlineStats : undefined,
+      },
       select: {
-        id: true, username: true, email: true, bio: true, avatarColor: true, avatarUrl: true, bannerUrl: true, role: true,
-        karma: true, createdAt: true, subscriptions: true,
+        ...ACCOUNT_SELECT,
+        _count: { select: { posts: true, comments: true, bookmarks: true, subscriptions: true } },
+      },
+    });
+    return res.json(updated);
+  })
+);
+
+authRoutes.patch(
+  "/account/password",
+  validateBody(changePasswordSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const user = await db.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const ok = await verifyPassword(req.body.currentPassword, user.password);
+    if (!ok) return res.status(400).json({ error: "Current password is incorrect" });
+
+    const hashedPassword = await hashPassword(req.body.newPassword);
+    await db.user.update({ where: { id: userId }, data: { password: hashedPassword } });
+    return res.json({ message: "Password updated successfully" });
+  })
+);
+
+authRoutes.delete(
+  "/account",
+  validateBody(deleteAccountSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const user = await db.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const ok = await verifyPassword(req.body.password, user.password);
+    if (!ok) return res.status(400).json({ error: "Password verification failed" });
+
+    await db.$transaction(async (tx) => {
+      await tx.report.deleteMany({ where: { reporterId: userId } });
+      await tx.subreddit.updateMany({ where: { creatorId: userId }, data: { creatorId: null } });
+      await tx.user.delete({ where: { id: userId } });
+    });
+    return res.json({ message: "Account permanently deleted" });
+  })
+);
+
+authRoutes.get(
+  "/me/:username",
+  asyncHandler(async (req, res) => {
+    const user = await db.user.findFirst({
+      where: { username: { equals: req.params.username, mode: "insensitive" } },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        bio: true,
+        avatarColor: true,
+        avatarUrl: true,
+        bannerUrl: true,
+        role: true,
+        karma: true,
+        createdAt: true,
+        subscriptions: true,
         posts: {
           include: {
             subreddit: true,
             _count: { select: { comments: true, votes: true } },
             votes: { select: { type: true, userId: true } },
-            bookmarks: { select: { userId: true } }
+            bookmarks: { select: { userId: true } },
           },
-          orderBy: { createdAt: "desc" }, take: 10
+          orderBy: { createdAt: "desc" },
+          take: 10,
         },
         comments: {
           include: { post: { include: { subreddit: true } } },
-          orderBy: { createdAt: "desc" }, take: 10
+          orderBy: { createdAt: "desc" },
+          take: 10,
         },
-        _count: { select: { posts: true, comments: true } }
-      }
+        _count: { select: { posts: true, comments: true } },
+      },
     });
-    if (!user) { set.status = 404; return { error: "User not found" }; }
-    return user;
+    if (!user) return res.status(404).json({ error: "User not found" });
+    return res.json(user);
   })
+);
 
-  .patch("/me/:username", async ({ params: { username }, body, userId, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+authRoutes.patch(
+  "/me/:username",
+  validateBody(updateProfileSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const username = req.params.username;
     const target = await db.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } });
-    if (!target) { set.status = 404; return { error: "User not found" }; }
-    if (target.id !== userId) {
-      set.status = 403; return { error: "Forbidden" };
-    }
+    if (!target) return res.status(404).json({ error: "User not found" });
+    if (target.id !== userId) return res.status(403).json({ error: "Forbidden" });
+
     try {
+      const body = req.body;
       if (body.newUsername && body.newUsername !== username) {
-        const existing = await db.user.findFirst({ where: { username: { equals: body.newUsername, mode: "insensitive" } } });
-        if (existing) { set.status = 400; return { error: "Username already taken" }; }
+        const existing = await db.user.findFirst({
+          where: { username: { equals: body.newUsername, mode: "insensitive" } },
+        });
+        if (existing) return res.status(400).json({ error: "Username already taken" });
       }
 
       const user = await db.user.update({
@@ -276,19 +314,22 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
           avatarUrl: body.avatarUrl ?? undefined,
           bannerUrl: body.bannerUrl ?? undefined,
         },
-        select: { id: true, username: true, email: true, bio: true, avatarColor: true, avatarUrl: true, bannerUrl: true, role: true, karma: true, createdAt: true }
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          bio: true,
+          avatarColor: true,
+          avatarUrl: true,
+          bannerUrl: true,
+          role: true,
+          karma: true,
+          createdAt: true,
+        },
       });
-      return user;
-    } catch (e) {
-      set.status = 400;
-      return { error: "Update failed" };
+      return res.json(user);
+    } catch {
+      return res.status(400).json({ error: "Update failed" });
     }
-  }, {
-    body: t.Object({
-      newUsername: t.Optional(t.String({ minLength: 3, maxLength: 20 })),
-      bio: t.Optional(t.String({ maxLength: 1000 })),
-      avatarColor: t.Optional(t.String()),
-      avatarUrl: t.Optional(t.String()),
-      bannerUrl: t.Optional(t.String()),
-    })
-  });
+  })
+);

@@ -1,10 +1,12 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
+import { z } from "zod";
 import { db, invalidateCache } from "../db";
 import {
   formatRestrictionSummary,
   isSubAdmin,
   notifyMemberModAction,
 } from "../utils/community-moderation";
+import { asyncHandler, validateBody } from "../utils/validate";
 
 async function loadSubForAdmin(name: string) {
   return db.subreddit.findUnique({
@@ -15,7 +17,7 @@ async function loadSubForAdmin(name: string) {
 
 function canManageTarget(params: {
   actorId: string;
-  actorRole: string | null;
+  actorRole: string | undefined;
   sub: { creatorId: string | null; moderators: Array<{ id: string }> };
   targetId: string;
 }): string | null {
@@ -32,10 +34,34 @@ function canManageTarget(params: {
   return null;
 }
 
-export const communityMemberRoutes = new Elysia()
-  .get("/:name/members", async ({ params: { name }, userId, userRole, set }: any) => {
+const roleSchema = z.object({
+  role: z.enum(["MODERATOR", "MEMBER"]),
+});
+
+const restrictionSchema = z.object({
+  canPost: z.boolean().optional(),
+  canComment: z.boolean().optional(),
+  canVote: z.boolean().optional(),
+  requireApproval: z.boolean().optional(),
+  isBanned: z.boolean().optional(),
+  durationHours: z.number().min(1).max(8760).nullable().optional(),
+  reason: z.string().max(200).optional(),
+});
+
+const kickSchema = z
+  .object({
+    reason: z.string().max(200).optional(),
+  })
+  .optional();
+
+export const communityMemberRoutes = Router();
+
+communityMemberRoutes.get(
+  "/:name/members",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
     const sub = await db.subreddit.findUnique({
-      where: { name },
+      where: { name: req.params.name },
       include: {
         creator: { select: { id: true, username: true, avatarColor: true, avatarUrl: true, karma: true } },
         moderators: { select: { id: true, username: true, avatarColor: true, avatarUrl: true, karma: true } },
@@ -53,15 +79,12 @@ export const communityMemberRoutes = new Elysia()
         },
       },
     });
-    if (!sub) {
-      set.status = 404;
-      return { error: "Subreddit not found" };
-    }
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+
     if (sub.isPrivate) {
       const isMem = Boolean(userId && sub.subscribers.some((s) => s.user.id === userId));
       if (!isMem && !isSubAdmin(sub, userId, userRole)) {
-        set.status = 403;
-        return { error: "Private community members are hidden from non-members" };
+        return res.status(403).json({ error: "Private community members are hidden from non-members" });
       }
     }
 
@@ -106,12 +129,10 @@ export const communityMemberRoutes = new Elysia()
       };
     });
 
-    // Include restricted or banned non-members (e.g. kicked/banned accounts)
     for (const st of sub.memberStates) {
       if (seen.has(st.userId)) continue;
       const r = formatRestrictions(st.userId);
-      const hasAny =
-        r.isBanned || !r.canPost || !r.canComment || !r.canVote || r.requireApproval;
+      const hasAny = r.isBanned || !r.canPost || !r.canComment || !r.canVote || r.requireApproval;
       if (!hasAny) continue;
       members.push({
         ...st.user,
@@ -124,229 +145,185 @@ export const communityMemberRoutes = new Elysia()
 
     const rankWeight = (role: string) => (role === "OWNER" ? 0 : role === "MODERATOR" ? 1 : role === "MEMBER" ? 2 : 3);
     members.sort((a, b) => rankWeight(a.role) - rankWeight(b.role));
-    return members;
+    return res.json(members);
   })
+);
 
-  .patch(
-    "/:name/members/:memberId/role",
-    async ({ params: { name, memberId }, body, userId, userRole, set }: any) => {
-      if (!userId) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-      const sub = await loadSubForAdmin(name);
-      if (!sub) {
-        set.status = 404;
-        return { error: "Subreddit not found" };
-      }
-      if (sub.creatorId !== userId && userRole !== "ADMIN") {
-        set.status = 403;
-        return { error: "Only the community owner or site admin can change member roles" };
-      }
-      if (memberId === sub.creatorId) {
-        set.status = 400;
-        return { error: "Cannot change the community owner role" };
-      }
+communityMemberRoutes.patch(
+  "/:name/members/:memberId/role",
+  validateBody(roleSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, memberId } = req.params;
+    const body = req.body;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-      const target = await db.user.findUnique({ where: { id: memberId } });
-      if (!target) {
-        set.status = 404;
-        return { error: "User not found" };
-      }
-
-      await db.subreddit.update({
-        where: { id: sub.id },
-        data: {
-          moderators:
-            body.role === "MODERATOR"
-              ? { connect: { id: memberId } }
-              : { disconnect: { id: memberId } },
-        },
-      });
-      invalidateCache("subs:");
-
-      await notifyMemberModAction({
-        targetUserId: memberId,
-        actorId: userId,
-        subredditId: sub.id,
-        message:
-          body.role === "MODERATOR"
-            ? `You were promoted to Moderator in d/${sub.name}`
-            : `Your Moderator role in d/${sub.name} was changed to Member`,
-      });
-
-      return { message: `Updated u/${target.username} role to ${body.role}` };
-    },
-    {
-      body: t.Object({
-        role: t.Union([t.Literal("MODERATOR"), t.Literal("MEMBER")]),
-      }),
+    const sub = await loadSubForAdmin(name);
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    if (sub.creatorId !== userId && userRole !== "ADMIN") {
+      return res.status(403).json({ error: "Only the community owner or site admin can change member roles" });
     }
-  )
-
-  .patch(
-    "/:name/members/:memberId/restrictions",
-    async ({ params: { name, memberId }, body, userId, userRole, set }: any) => {
-      if (!userId) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-      const sub = await loadSubForAdmin(name);
-      if (!sub) {
-        set.status = 404;
-        return { error: "Subreddit not found" };
-      }
-      if (!isSubAdmin(sub, userId, userRole)) {
-        set.status = 403;
-        return { error: "Forbidden" };
-      }
-
-      const denyReason = canManageTarget({ actorId: userId, actorRole: userRole, sub, targetId: memberId });
-      if (denyReason) {
-        set.status = 403;
-        return { error: denyReason };
-      }
-
-      const isBanned = Boolean(body.isBanned);
-      const canPost = isBanned ? false : body.canPost !== false;
-      const canComment = isBanned ? false : body.canComment !== false;
-      const canVote = isBanned ? false : body.canVote !== false;
-      const requireApproval = Boolean(body.requireApproval);
-      const reason = body.reason?.trim() || null;
-      const mutedUntil =
-        !isBanned && body.durationHours && body.durationHours > 0
-          ? new Date(Date.now() + body.durationHours * 3_600_000)
-          : null;
-
-      const isUnrestricted = !isBanned && canPost && canComment && canVote && !requireApproval;
-
-      if (isUnrestricted) {
-        await db.communityMemberState.deleteMany({
-          where: { subredditId: sub.id, userId: memberId },
-        });
-      } else {
-        await db.$transaction(async (tx) => {
-          await tx.communityMemberState.upsert({
-            where: { subredditId_userId: { subredditId: sub.id, userId: memberId } },
-            create: {
-              subredditId: sub.id,
-              userId: memberId,
-              canPost,
-              canComment,
-              canVote,
-              requireApproval,
-              isBanned,
-              mutedUntil,
-              reason,
-              updatedById: userId,
-            },
-            update: {
-              canPost,
-              canComment,
-              canVote,
-              requireApproval,
-              isBanned,
-              mutedUntil,
-              reason,
-              updatedById: userId,
-            },
-          });
-
-          if (isBanned) {
-            await tx.subscription.deleteMany({
-              where: { subredditId: sub.id, userId: memberId },
-            });
-            await tx.subreddit.update({
-              where: { id: sub.id },
-              data: { moderators: { disconnect: { id: memberId } } },
-            });
-          }
-        });
-      }
-
-      invalidateCache("subs:");
-
-      const summary = formatRestrictionSummary({
-        canPost,
-        canComment,
-        canVote,
-        requireApproval,
-        isBanned,
-        mutedUntil,
-      });
-      const reasonSuffix = reason ? ` (${reason})` : "";
-      await notifyMemberModAction({
-        targetUserId: memberId,
-        actorId: userId,
-        subredditId: sub.id,
-        message: isUnrestricted
-          ? `Your restrictions in d/${sub.name} were cleared`
-          : `Moderation update in d/${sub.name}: ${summary}${reasonSuffix}`,
-      });
-
-      return { message: summary, isBanned, canPost, canComment, canVote, requireApproval, mutedUntil };
-    },
-    {
-      body: t.Object({
-        canPost: t.Optional(t.Boolean()),
-        canComment: t.Optional(t.Boolean()),
-        canVote: t.Optional(t.Boolean()),
-        requireApproval: t.Optional(t.Boolean()),
-        isBanned: t.Optional(t.Boolean()),
-        durationHours: t.Optional(t.Union([t.Number({ minimum: 1, maximum: 8760 }), t.Null()])),
-        reason: t.Optional(t.String({ maxLength: 200 })),
-      }),
+    if (memberId === sub.creatorId) {
+      return res.status(400).json({ error: "Cannot change the community owner role" });
     }
-  )
 
-  .post(
-    "/:name/members/:memberId/kick",
-    async ({ params: { name, memberId }, body, userId, userRole, set }: any) => {
-      if (!userId) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-      const sub = await loadSubForAdmin(name);
-      if (!sub) {
-        set.status = 404;
-        return { error: "Subreddit not found" };
-      }
-      if (!isSubAdmin(sub, userId, userRole)) {
-        set.status = 403;
-        return { error: "Forbidden" };
-      }
-      const denyReason = canManageTarget({ actorId: userId, actorRole: userRole, sub, targetId: memberId });
-      if (denyReason) {
-        set.status = 403;
-        return { error: denyReason };
-      }
+    const target = await db.user.findUnique({ where: { id: memberId } });
+    if (!target) return res.status(404).json({ error: "User not found" });
 
+    await db.subreddit.update({
+      where: { id: sub.id },
+      data: {
+        moderators: body.role === "MODERATOR" ? { connect: { id: memberId } } : { disconnect: { id: memberId } },
+      },
+    });
+    invalidateCache("subs:");
+
+    await notifyMemberModAction({
+      targetUserId: memberId,
+      actorId: userId,
+      subredditId: sub.id,
+      message:
+        body.role === "MODERATOR"
+          ? `You were promoted to Moderator in d/${sub.name}`
+          : `Your Moderator role in d/${sub.name} was changed to Member`,
+    });
+
+    return res.json({ message: `Updated u/${target.username} role to ${body.role}` });
+  })
+);
+
+communityMemberRoutes.patch(
+  "/:name/members/:memberId/restrictions",
+  validateBody(restrictionSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, memberId } = req.params;
+    const body = req.body;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    const sub = await loadSubForAdmin(name);
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    if (!isSubAdmin(sub, userId, userRole)) return res.status(403).json({ error: "Forbidden" });
+
+    const denyReason = canManageTarget({ actorId: userId, actorRole: userRole, sub, targetId: memberId });
+    if (denyReason) return res.status(403).json({ error: denyReason });
+
+    const isBanned = Boolean(body.isBanned);
+    const canPost = isBanned ? false : body.canPost !== false;
+    const canComment = isBanned ? false : body.canComment !== false;
+    const canVote = isBanned ? false : body.canVote !== false;
+    const requireApproval = Boolean(body.requireApproval);
+    const reason = body.reason?.trim() || null;
+    const mutedUntil =
+      !isBanned && body.durationHours && body.durationHours > 0
+        ? new Date(Date.now() + body.durationHours * 3_600_000)
+        : null;
+
+    const isUnrestricted = !isBanned && canPost && canComment && canVote && !requireApproval;
+
+    if (isUnrestricted) {
+      await db.communityMemberState.deleteMany({
+        where: { subredditId: sub.id, userId: memberId },
+      });
+    } else {
       await db.$transaction(async (tx) => {
-        await tx.subscription.deleteMany({
-          where: { subredditId: sub.id, userId: memberId },
+        await tx.communityMemberState.upsert({
+          where: { subredditId_userId: { subredditId: sub.id, userId: memberId } },
+          create: {
+            subredditId: sub.id,
+            userId: memberId,
+            canPost,
+            canComment,
+            canVote,
+            requireApproval,
+            isBanned,
+            mutedUntil,
+            reason,
+            updatedById: userId,
+          },
+          update: {
+            canPost,
+            canComment,
+            canVote,
+            requireApproval,
+            isBanned,
+            mutedUntil,
+            reason,
+            updatedById: userId,
+          },
         });
-        await tx.subreddit.update({
-          where: { id: sub.id },
-          data: { moderators: { disconnect: { id: memberId } } },
-        });
-      });
 
-      invalidateCache("subs:");
-      const reasonText = body?.reason?.trim();
-      await notifyMemberModAction({
-        targetUserId: memberId,
-        actorId: userId,
-        subredditId: sub.id,
-        message: `You were removed from d/${sub.name}${reasonText ? `: ${reasonText}` : ""}`,
+        if (isBanned) {
+          await tx.subscription.deleteMany({
+            where: { subredditId: sub.id, userId: memberId },
+          });
+          await tx.subreddit.update({
+            where: { id: sub.id },
+            data: { moderators: { disconnect: { id: memberId } } },
+          });
+        }
       });
-
-      return { message: "Member removed from community" };
-    },
-    {
-      body: t.Optional(
-        t.Object({
-          reason: t.Optional(t.String({ maxLength: 200 })),
-        })
-      ),
     }
-  );
+
+    invalidateCache("subs:");
+
+    const summary = formatRestrictionSummary({
+      canPost,
+      canComment,
+      canVote,
+      requireApproval,
+      isBanned,
+      mutedUntil,
+    });
+    const reasonSuffix = reason ? ` (${reason})` : "";
+    await notifyMemberModAction({
+      targetUserId: memberId,
+      actorId: userId,
+      subredditId: sub.id,
+      message: isUnrestricted
+        ? `Your restrictions in d/${sub.name} were cleared`
+        : `Moderation update in d/${sub.name}: ${summary}${reasonSuffix}`,
+    });
+
+    return res.json({ message: summary, isBanned, canPost, canComment, canVote, requireApproval, mutedUntil });
+  })
+);
+
+communityMemberRoutes.post(
+  "/:name/members/:memberId/kick",
+  validateBody(kickSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, memberId } = req.params;
+    const body = req.body;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    const sub = await loadSubForAdmin(name);
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    if (!isSubAdmin(sub, userId, userRole)) return res.status(403).json({ error: "Forbidden" });
+
+    const denyReason = canManageTarget({ actorId: userId, actorRole: userRole, sub, targetId: memberId });
+    if (denyReason) return res.status(403).json({ error: denyReason });
+
+    await db.$transaction(async (tx) => {
+      await tx.subscription.deleteMany({
+        where: { subredditId: sub.id, userId: memberId },
+      });
+      await tx.subreddit.update({
+        where: { id: sub.id },
+        data: { moderators: { disconnect: { id: memberId } } },
+      });
+    });
+
+    invalidateCache("subs:");
+    const reasonText = body?.reason?.trim();
+    await notifyMemberModAction({
+      targetUserId: memberId,
+      actorId: userId,
+      subredditId: sub.id,
+      message: `You were removed from d/${sub.name}${reasonText ? `: ${reasonText}` : ""}`,
+    });
+
+    return res.json({ message: "Member removed from community" });
+  })
+);

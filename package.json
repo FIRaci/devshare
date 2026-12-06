@@ -4,7 +4,7 @@
   "description": "DevShare — Community platform for developers",
   "scripts": {
     "start-db": "docker-compose up -d",
-    "dev:backend": "cd reddit_backend && \"C:\\Users\\TSC\\.bun\\bin\\bun.exe\" run --watch src/index.ts",
+    "dev:backend": "cd reddit_backend && npm run dev",
     "dev:frontend": "cd reddit_frontend && npm run dev",
     "dev": "npx concurrently \"npm run dev:backend\" \"npm run dev:frontend\""
   },

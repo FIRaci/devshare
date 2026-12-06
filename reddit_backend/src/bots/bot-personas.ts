@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { hashPassword } from "../utils/password";
 
 export interface BotPersonaSpec {
   username: string;
@@ -126,7 +127,7 @@ export async function ensureBotPersonas() {
       }
     } else {
       if (!hashedPassword) {
-        hashedPassword = await Bun.password.hash(botPass);
+        hashedPassword = await hashPassword(botPass);
       }
       const created = await db.user.create({
         data: {

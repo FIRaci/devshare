@@ -1,7 +1,6 @@
-import { Elysia } from "elysia";
-import { cors } from "@elysiajs/cors";
-import { staticPlugin } from "@elysiajs/static";
-import { jwt } from "@elysiajs/jwt";
+import "dotenv/config";
+import express, { type NextFunction, type Request, type Response } from "express";
+import cors from "cors";
 import { postRoutes } from "./routes/posts";
 import { subredditRoutes } from "./routes/subreddits";
 import { commentRoutes } from "./routes/comments";
@@ -12,63 +11,87 @@ import { uploadRoutes } from "./routes/upload";
 import { adminRoutes } from "./routes/admin";
 import { botRoutes } from "./routes/bots";
 import { db } from "./db";
-import { authGuard } from "./auth-guard";
+import { authMiddleware } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
 import { ensureDefaultSeed } from "./bootstrap-seed";
 import { startBotScheduler } from "./bots/bot-scheduler";
 
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomUUID();
+const app = express();
+
+app.set("trust proxy", 1);
+app.use(cors());
+app.use(express.json({ limit: "2mb" }));
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-XSS-Protection", "1; mode=block");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
+
+// Rate limiter (skip root healthcheck and static uploads)
+app.use((req, res, next) => {
+  if (req.path === "/" || req.path.startsWith("/uploads/")) return next();
+  const forwarded = req.headers["x-forwarded-for"];
+  const cfIp = req.headers["cf-connecting-ip"];
+  const rawIp =
+    (typeof forwarded === "string" ? forwarded : Array.isArray(forwarded) ? forwarded[0] : "") ||
+    (typeof cfIp === "string" ? cfIp : "") ||
+    req.ip ||
+    "127.0.0.1";
+  const key = rawIp.split(",")[0].trim() || "global";
+  if (!rateLimit(key)) {
+    return res.status(429).json({ error: "Too many requests. Please wait a moment." });
+  }
+  return next();
+});
+
+app.use(authMiddleware);
+app.use(uploadRoutes);
+app.use("/api", uploadRoutes);
+app.use(express.static("public"));
+
+app.get("/", (_req, res) => {
+  return res.json({ status: "DevShare API is running (Node.js/Express)", version: "3.0", apiDocs: "/api" });
+});
 
 // Standard API Group with /api prefix
-const apiRouter = new Elysia({ prefix: "/api" })
-  .use(authRoutes)
-  .use(postRoutes)
-  .use(subredditRoutes)
-  .use(commentRoutes)
-  .use(reportRoutes)
-  .use(notificationRoutes)
-  .use(uploadRoutes)
-  .use(adminRoutes)
-  .use(botRoutes);
+const apiRouter = express.Router();
+apiRouter.use("/auth", authRoutes);
+apiRouter.use("/posts", postRoutes);
+apiRouter.use("/subreddits", subredditRoutes);
+apiRouter.use("/comments", commentRoutes);
+apiRouter.use("/reports", reportRoutes);
+apiRouter.use("/notifications", notificationRoutes);
+apiRouter.use(uploadRoutes);
+apiRouter.use("/admin", adminRoutes);
+apiRouter.use("/bots", botRoutes);
 
-const app = new Elysia()
-  .onRequest(({ request, set }) => {
-    const url = new URL(request.url);
-    if (url.pathname === "/" || url.pathname.startsWith("/uploads/")) return;
+// Dual-mount: standard /api prefix + direct routes for complete client compatibility
+app.use("/api", apiRouter);
+app.use("/auth", authRoutes);
+app.use("/posts", postRoutes);
+app.use("/subreddits", subredditRoutes);
+app.use("/comments", commentRoutes);
+app.use("/reports", reportRoutes);
+app.use("/notifications", notificationRoutes);
+app.use(uploadRoutes);
+app.use("/admin", adminRoutes);
+app.use("/bots", botRoutes);
 
-    const rawIp = request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "127.0.0.1";
-    const key = rawIp.split(",")[0].trim() || "global";
-    if (!rateLimit(key)) {
-      set.status = 429;
-      return { error: "Too many requests. Please wait a moment." };
-    }
-  })
-  .use(cors())
-  .use(jwt({
-    name: "jwt",
-    secret: JWT_SECRET,
-  }))
-  .use(authGuard)
-  .use(staticPlugin({ assets: "public", prefix: "/" }))
-  .onAfterHandle(({ set }) => {
-    set.headers["X-Content-Type-Options"] = "nosniff";
-    set.headers["X-Frame-Options"] = "DENY";
-    set.headers["X-XSS-Protection"] = "1; mode=block";
-    set.headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-  })
-  .get("/", () => ({ status: "DevShare API is running", version: "2.1", apiDocs: "/api" }))
-  // Dual-mount: standard /api prefix + direct routes for complete client compatibility
-  .use(apiRouter)
-  .use(authRoutes)
-  .use(postRoutes)
-  .use(subredditRoutes)
-  .use(commentRoutes)
-  .use(reportRoutes)
-  .use(notificationRoutes)
-  .use(uploadRoutes)
-  .use(adminRoutes)
-  .use(botRoutes)
-  .listen({ port: Number(process.env.PORT) || 3001, hostname: "0.0.0.0" });
+// Global error fallback so unhandled rejections return clean JSON
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error("Unhandled Express error:", err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: "Internal server error" });
+});
+
+const port = Number(process.env.PORT) || 3001;
+const host = "0.0.0.0";
+
+app.listen(port, host, () => {
+  console.log(`DevShare Node API is running at ${host}:${port}`);
+});
 
 db.$connect().then(async () => {
   console.log("Database connected");
@@ -80,7 +103,3 @@ db.$connect().then(async () => {
     console.error("Bootstrap seed failed:", err);
   }
 });
-
-console.log(
-  `DevShare API is running at ${app.server?.hostname}:${app.server?.port}`
-);

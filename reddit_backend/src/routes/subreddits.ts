@@ -1,9 +1,11 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
+import { z } from "zod";
 import { db, getCached, setCache, invalidateCache } from "../db";
 import { normalizeTags, sanitizeCategory } from "../utils/tag-helper";
 import { invalidateBm25Index } from "../utils/bm25-search";
 import { enqueuePostVectorSync } from "../utils/vector-sync";
 import { getEffectiveMemberState, isSubAdmin } from "../utils/community-moderation";
+import { asyncHandler, validateBody } from "../utils/validate";
 import { communityMemberRoutes } from "./community-members";
 import {
   communityRecruitmentRoutes,
@@ -11,13 +13,64 @@ import {
   sanitizeRules,
 } from "./community-recruitment";
 
-export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
-  .use(communityMemberRoutes)
-  .use(communityRecruitmentRoutes)
-  .get("/", async ({ userId, userRole }: any) => {
+const updateSubSchema = z.object({
+  description: z.string().max(500).optional(),
+  category: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  requirePostApproval: z.boolean().optional(),
+  isPrivate: z.boolean().optional(),
+  joinPolicy: z.enum(["OPEN", "APPROVAL_REQUIRED"]).optional(),
+  rules: z.array(z.any()).optional(),
+  joinQuestions: z.array(z.string()).optional(),
+});
+
+const createSubSchema = z.object({
+  name: z.string().min(3).max(21),
+  description: z.string().optional(),
+  category: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  requirePostApproval: z.boolean().optional(),
+  isPrivate: z.boolean().optional(),
+  joinPolicy: z.enum(["OPEN", "APPROVAL_REQUIRED"]).optional(),
+  rules: z.array(z.any()).optional(),
+  joinQuestions: z.array(z.string()).optional(),
+});
+
+const moderatePostSchema = z.object({
+  action: z.enum(["APPROVE", "REJECT"]),
+});
+
+const addModSchema = z.object({
+  userId: z.string().min(1),
+});
+
+const joinSubSchema = z
+  .object({
+    rulesAccepted: z.boolean().optional(),
+    cancelRequest: z.boolean().optional(),
+    answers: z
+      .array(
+        z.object({
+          question: z.string(),
+          answer: z.string(),
+        })
+      )
+      .optional(),
+  })
+  .optional();
+
+export const subredditRoutes = Router();
+
+subredditRoutes.use(communityMemberRoutes);
+subredditRoutes.use(communityRecruitmentRoutes);
+
+subredditRoutes.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
     if (!userId) {
       const cached = getCached<any>("subs:public");
-      if (cached) return cached;
+      if (cached) return res.json(cached);
       const pubData = await db.subreddit.findMany({
         where: { isPrivate: false },
         include: {
@@ -28,7 +81,7 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
         orderBy: { posts: { _count: "desc" } },
       });
       setCache("subs:public", pubData, 20000);
-      return pubData;
+      return res.json(pubData);
     }
 
     const where =
@@ -43,7 +96,7 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
             ],
           };
 
-    return db.subreddit.findMany({
+    const list = await db.subreddit.findMany({
       where,
       include: {
         _count: { select: { posts: { where: { status: "APPROVED" } }, subscribers: true } },
@@ -52,20 +105,29 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
       },
       orderBy: { posts: { _count: "desc" } },
     });
+    return res.json(list);
   })
+);
 
-  .get("/favorites", async ({ userId }) => {
-    if (!userId) return [];
+subredditRoutes.get(
+  "/favorites",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.json([]);
     const rows = await db.communityFavorite.findMany({
       where: { userId },
       select: { subredditId: true, subreddit: { select: { name: true } } },
     });
-    return rows.map((r) => ({ subredditId: r.subredditId, name: r.subreddit.name }));
+    return res.json(rows.map((r) => ({ subredditId: r.subredditId, name: r.subreddit.name })));
   })
+);
 
-  .get("/:name", async ({ params: { name }, userId, userRole, set }: any) => {
+subredditRoutes.get(
+  "/:name",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
     const subreddit = await db.subreddit.findUnique({
-      where: { name },
+      where: { name: req.params.name },
       include: {
         _count: { select: { posts: { where: { status: "APPROVED" } }, subscribers: true } },
         creator: { select: { id: true, username: true } },
@@ -77,16 +139,14 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
             subreddit: { include: { creator: { select: { id: true, username: true } }, moderators: { select: { id: true } } } },
             votes: { select: { type: true, userId: true } },
             bookmarks: { select: { userId: true } },
-            _count: { select: { comments: true, votes: true } }
+            _count: { select: { comments: true, votes: true } },
           },
-          orderBy: { createdAt: "desc" }
-        }
-      }
+          orderBy: { createdAt: "desc" },
+        },
+      },
     });
-    if (!subreddit) {
-      set.status = 404;
-      return { error: "Subreddit not found" };
-    }
+    if (!subreddit) return res.status(404).json({ error: "Subreddit not found" });
+
     if (subreddit.isPrivate) {
       let isSub = false;
       if (userId) {
@@ -102,68 +162,72 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
           subreddit.moderators.some((m) => m.id === userId) ||
           isSub);
       if (!hasAccess) {
-        return { ...subreddit, posts: [], accessDenied: true };
+        return res.json({ ...subreddit, posts: [], accessDenied: true });
       }
     }
-    return subreddit;
+    return res.json(subreddit);
   })
+);
 
-  .get("/:name/moderators", async ({ params: { name }, set }) => {
+subredditRoutes.get(
+  "/:name/moderators",
+  asyncHandler(async (req, res) => {
     const sub = await db.subreddit.findUnique({
-      where: { name },
-      include: { moderators: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } } }
+      where: { name: req.params.name },
+      include: { moderators: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } } },
     });
-    if (!sub) { set.status = 404; return { error: "Subreddit not found" }; }
-    return sub.moderators;
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    return res.json(sub.moderators);
   })
+);
 
-  .patch("/:name", async ({ params: { name }, body, userId, userRole, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-    const sub = await db.subreddit.findUnique({ where: { name } });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
+subredditRoutes.patch(
+  "/:name",
+  validateBody(updateSubSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const sub = await db.subreddit.findUnique({ where: { name: req.params.name } });
+    if (!sub) return res.status(404).json({ error: "Not found" });
     if (sub.creatorId !== userId && userRole !== "ADMIN") {
-      set.status = 403; return { error: "Only the creator or an admin can update community settings" };
+      return res.status(403).json({ error: "Only the creator or an admin can update community settings" });
     }
 
     try {
+      const body = req.body;
       const updated = await db.subreddit.update({
         where: { id: sub.id },
         data: {
           description: body.description !== undefined ? body.description : undefined,
           category: body.category !== undefined ? sanitizeCategory(body.category) : undefined,
           tags: body.tags !== undefined ? normalizeTags(body.tags) : undefined,
-          requirePostApproval:
-            body.requirePostApproval !== undefined ? body.requirePostApproval : undefined,
+          requirePostApproval: body.requirePostApproval !== undefined ? body.requirePostApproval : undefined,
           isPrivate: body.isPrivate !== undefined ? body.isPrivate : undefined,
           joinPolicy: body.joinPolicy !== undefined ? body.joinPolicy : undefined,
           rules: body.rules !== undefined ? sanitizeRules(body.rules) : undefined,
-          joinQuestions:
-            body.joinQuestions !== undefined ? sanitizeJoinQuestions(body.joinQuestions) : undefined,
+          joinQuestions: body.joinQuestions !== undefined ? sanitizeJoinQuestions(body.joinQuestions) : undefined,
         },
       });
       invalidateCache("subs:");
       invalidateCache("tags:");
       invalidateCache("posts:");
       invalidateBm25Index();
-      return updated;
-    } catch { set.status = 500; return { error: "Failed to update community" }; }
-  }, {
-    body: t.Object({
-      description: t.Optional(t.String({ maxLength: 500 })),
-      category: t.Optional(t.String()),
-      tags: t.Optional(t.Array(t.String())),
-      requirePostApproval: t.Optional(t.Boolean()),
-      isPrivate: t.Optional(t.Boolean()),
-      joinPolicy: t.Optional(t.Union([t.Literal("OPEN"), t.Literal("APPROVAL_REQUIRED")])),
-      rules: t.Optional(t.Array(t.Any())),
-      joinQuestions: t.Optional(t.Array(t.String())),
-    })
+      return res.json(updated);
+    } catch {
+      return res.status(500).json({ error: "Failed to update community" });
+    }
   })
+);
 
-  .post("/", async ({ body, userId, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+subredditRoutes.post(
+  "/",
+  validateBody(createSubSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
     try {
+      const body = req.body;
       const subreddit = await db.subreddit.create({
         data: {
           name: body.name,
@@ -174,51 +238,40 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
           isPrivate: Boolean(body.isPrivate),
           joinPolicy: body.joinPolicy === "APPROVAL_REQUIRED" ? "APPROVAL_REQUIRED" : "OPEN",
           rules: body.rules !== undefined ? sanitizeRules(body.rules) : [],
-          joinQuestions:
-            body.joinQuestions !== undefined ? sanitizeJoinQuestions(body.joinQuestions) : [],
+          joinQuestions: body.joinQuestions !== undefined ? sanitizeJoinQuestions(body.joinQuestions) : [],
           creatorId: userId,
-          moderators: { connect: { id: userId } }
-        }
+          moderators: { connect: { id: userId } },
+        },
       });
 
       await db.subscription.create({
-        data: { userId, subredditId: subreddit.id }
+        data: { userId, subredditId: subreddit.id },
       });
 
       invalidateCache("subs:");
       invalidateCache("tags:");
-      return subreddit;
+      return res.json(subreddit);
     } catch {
-      set.status = 400;
-      return { error: "Subreddit already exists or invalid" };
+      return res.status(400).json({ error: "Subreddit already exists or invalid" });
     }
-  }, {
-    body: t.Object({
-      name: t.String({ minLength: 3, maxLength: 21 }),
-      description: t.Optional(t.String()),
-      category: t.Optional(t.String()),
-      tags: t.Optional(t.Array(t.String())),
-      requirePostApproval: t.Optional(t.Boolean()),
-      isPrivate: t.Optional(t.Boolean()),
-      joinPolicy: t.Optional(t.Union([t.Literal("OPEN"), t.Literal("APPROVAL_REQUIRED")])),
-      rules: t.Optional(t.Array(t.Any())),
-      joinQuestions: t.Optional(t.Array(t.String())),
-    })
   })
+);
 
-  .get("/:name/pending-posts", async ({ params: { name }, userId, userRole, set }: any) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+subredditRoutes.get(
+  "/:name/pending-posts",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
     const sub = await db.subreddit.findUnique({
-      where: { name },
+      where: { name: req.params.name },
       include: { moderators: { select: { id: true } } },
     });
-    if (!sub) { set.status = 404; return { error: "Subreddit not found" }; }
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
     if (!isSubAdmin(sub, userId, userRole)) {
-      set.status = 403;
-      return { error: "Forbidden: Community moderator or admin required" };
+      return res.status(403).json({ error: "Forbidden: Community moderator or admin required" });
     }
 
-    return db.post.findMany({
+    const posts = await db.post.findMany({
       where: { subredditId: sub.id, status: "PENDING" },
       include: {
         author: { select: { id: true, username: true, avatarColor: true, avatarUrl: true, karma: true } },
@@ -226,132 +279,144 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
       },
       orderBy: { createdAt: "desc" },
     });
+    return res.json(posts);
   })
+);
 
-  .post(
-    "/:name/posts/:postId/moderate",
-    async ({ params: { name, postId }, body, userId, userRole, set }: any) => {
-      if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-      const sub = await db.subreddit.findUnique({
-        where: { name },
-        include: { moderators: { select: { id: true } } },
+subredditRoutes.post(
+  "/:name/posts/:postId/moderate",
+  validateBody(moderatePostSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, postId } = req.params;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    const sub = await db.subreddit.findUnique({
+      where: { name },
+      include: { moderators: { select: { id: true } } },
+    });
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    if (!isSubAdmin(sub, userId, userRole)) {
+      return res.status(403).json({ error: "Forbidden: Community moderator or admin required" });
+    }
+
+    const post = await db.post.findFirst({ where: { id: postId, subredditId: sub.id } });
+    if (!post) return res.status(404).json({ error: "Post not found" });
+    if (post.status !== "PENDING") {
+      return res.status(400).json({ error: `Post has already been ${post.status.toLowerCase()}` });
+    }
+
+    const nextStatus = req.body.action === "APPROVE" ? "APPROVED" : "REJECTED";
+    const updated = await db.post.update({
+      where: { id: post.id },
+      data: { status: nextStatus },
+    });
+
+    if (post.authorId !== userId) {
+      await db.notification.create({
+        data: {
+          type: nextStatus === "APPROVED" ? "POST_APPROVED" : "POST_REJECTED",
+          userId: post.authorId,
+          actorId: userId,
+          postId: post.id,
+          subredditId: sub.id,
+          message: post.title.slice(0, 80),
+        },
       });
-      if (!sub) { set.status = 404; return { error: "Subreddit not found" }; }
-      if (!isSubAdmin(sub, userId, userRole)) {
-        set.status = 403;
-        return { error: "Forbidden: Community moderator or admin required" };
-      }
+    }
 
-      const post = await db.post.findFirst({
-        where: { id: postId, subredditId: sub.id },
+    if (nextStatus === "APPROVED") {
+      const subscribers = await db.subscription.findMany({
+        where: { subredditId: sub.id, userId: { notIn: [userId, post.authorId] }, user: { notifyPosts: true } },
+        select: { userId: true },
       });
-      if (!post) { set.status = 404; return { error: "Post not found" }; }
-      if (post.status !== "PENDING") {
-        set.status = 400;
-        return { error: `Post has already been ${post.status.toLowerCase()}` };
-      }
-
-      const nextStatus = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
-      const updated = await db.post.update({
-        where: { id: post.id },
-        data: { status: nextStatus },
-      });
-
-      if (post.authorId !== userId) {
-        await db.notification.create({
-          data: {
-            type: nextStatus === "APPROVED" ? "POST_APPROVED" : "POST_REJECTED",
-            userId: post.authorId,
-            actorId: userId,
+      if (subscribers.length > 0) {
+        await db.notification.createMany({
+          data: subscribers.map((s) => ({
+            type: "POST_IN_SUBREDDIT",
+            userId: s.userId,
+            actorId: post.authorId,
             postId: post.id,
             subredditId: sub.id,
-            message: post.title.slice(0, 80),
-          },
+          })),
         });
       }
-
-      if (nextStatus === "APPROVED") {
-        const subscribers = await db.subscription.findMany({
-          where: { subredditId: sub.id, userId: { notIn: [userId, post.authorId] }, user: { notifyPosts: true } },
-          select: { userId: true },
-        });
-        if (subscribers.length > 0) {
-          await db.notification.createMany({
-            data: subscribers.map((s) => ({
-              type: "POST_IN_SUBREDDIT",
-              userId: s.userId,
-              actorId: post.authorId,
-              postId: post.id,
-              subredditId: sub.id,
-            })),
-          });
-        }
-        invalidateCache("posts:");
-        invalidateCache("subs:");
-        invalidateCache("tags:");
-        invalidateBm25Index();
-        enqueuePostVectorSync(post.id);
-      }
-
-      return updated;
-    },
-    {
-      body: t.Object({
-        action: t.Union([t.Literal("APPROVE"), t.Literal("REJECT")]),
-      }),
+      invalidateCache("posts:");
+      invalidateCache("subs:");
+      invalidateCache("tags:");
+      invalidateBm25Index();
+      enqueuePostVectorSync(post.id);
     }
-  )
 
-  .post("/:name/moderators", async ({ params: { name }, body, userId, userRole, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-    const sub = await db.subreddit.findUnique({ where: { name }, include: { creator: true } });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
+    return res.json(updated);
+  })
+);
+
+subredditRoutes.post(
+  "/:name/moderators",
+  validateBody(addModSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const sub = await db.subreddit.findUnique({ where: { name: req.params.name }, include: { creator: true } });
+    if (!sub) return res.status(404).json({ error: "Not found" });
     if (sub.creatorId !== userId && userRole !== "ADMIN") {
-      set.status = 403; return { error: "Only the creator or an admin can add moderators" };
+      return res.status(403).json({ error: "Only the creator or an admin can add moderators" });
     }
-    const target = await db.user.findUnique({ where: { id: body.userId } });
-    if (!target) { set.status = 404; return { error: "User not found" }; }
+    const target = await db.user.findUnique({ where: { id: req.body.userId } });
+    if (!target) return res.status(404).json({ error: "User not found" });
 
     try {
       await db.subreddit.update({
         where: { id: sub.id },
-        data: { moderators: { connect: { id: target.id } } }
+        data: { moderators: { connect: { id: target.id } } },
       });
       invalidateCache("subs:");
-      return { message: `u/${target.username} added as moderator` };
-    } catch { set.status = 500; return { error: "Failed to add moderator" }; }
-  }, {
-    body: t.Object({ userId: t.String() })
+      return res.json({ message: `u/${target.username} added as moderator` });
+    } catch {
+      return res.status(500).json({ error: "Failed to add moderator" });
+    }
   })
+);
 
-  .delete("/:name/moderators/:userId", async ({ params: { name, userId: targetId }, userId, userRole, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+subredditRoutes.delete(
+  "/:name/moderators/:userId",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, userId: targetId } = req.params;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
     const sub = await db.subreddit.findUnique({ where: { name } });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
+    if (!sub) return res.status(404).json({ error: "Not found" });
     if (sub.creatorId !== userId && userRole !== "ADMIN") {
-      set.status = 403; return { error: "Only the creator or an admin can remove moderators" };
+      return res.status(403).json({ error: "Only the creator or an admin can remove moderators" });
     }
     if (targetId === sub.creatorId) {
-      set.status = 400; return { error: "Cannot remove the creator as moderator" };
+      return res.status(400).json({ error: "Cannot remove the creator as moderator" });
     }
 
     try {
       await db.subreddit.update({
         where: { id: sub.id },
-        data: { moderators: { disconnect: { id: targetId } } }
+        data: { moderators: { disconnect: { id: targetId } } },
       });
       invalidateCache("subs:");
-      return { message: "Moderator removed" };
-    } catch { set.status = 500; return { error: "Failed to remove moderator" }; }
+      return res.json({ message: "Moderator removed" });
+    } catch {
+      return res.status(500).json({ error: "Failed to remove moderator" });
+    }
   })
+);
 
-  .delete("/:name", async ({ params: { name }, userId, userRole, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+subredditRoutes.delete(
+  "/:name",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const name = req.params.name;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
     const sub = await db.subreddit.findUnique({ where: { name } });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
-
+    if (!sub) return res.status(404).json({ error: "Not found" });
     if (userRole !== "ADMIN" && sub.creatorId !== userId) {
-      set.status = 403; return { error: "Forbidden" };
+      return res.status(403).json({ error: "Forbidden" });
     }
 
     try {
@@ -359,47 +424,54 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
       await db.subreddit.delete({ where: { name } });
       invalidateCache("subs:");
       invalidateCache("posts:");
-      return { success: true };
+      return res.json({ success: true });
     } catch (e) {
       console.error(e);
-      set.status = 500; return { error: "Failed to delete" };
+      return res.status(500).json({ error: "Failed to delete" });
     }
   })
+);
 
-  .post("/:name/join", async ({ params: { name }, body, userId, userRole, set }: any) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
+subredditRoutes.post(
+  "/:name/join",
+  validateBody(joinSubSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const name = req.params.name;
+    const body = req.body;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
     const sub = await db.subreddit.findUnique({
       where: { name },
       include: { moderators: { select: { id: true } } },
     });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
+    if (!sub) return res.status(404).json({ error: "Not found" });
 
     try {
       const existing = await db.subscription.findUnique({
-        where: { userId_subredditId: { userId, subredditId: sub.id } }
+        where: { userId_subredditId: { userId, subredditId: sub.id } },
       });
 
       if (existing) {
         await db.subscription.delete({
-          where: { userId_subredditId: { userId, subredditId: sub.id } }
+          where: { userId_subredditId: { userId, subredditId: sub.id } },
         });
         invalidateCache("subs:");
-        return { action: "left" };
+        return res.json({ action: "left" });
       }
 
       const memberState = await getEffectiveMemberState(sub.id, userId);
       if (memberState.isBanned) {
-        set.status = 403;
-        return {
+        return res.status(403).json({
           error: `You are banned from d/${sub.name}${memberState.reason ? `: ${memberState.reason}` : ""}`,
-        };
+        });
       }
 
       if (body?.cancelRequest) {
         await db.communityJoinRequest.deleteMany({
           where: { subredditId: sub.id, userId, status: "PENDING" },
         });
-        return { action: "cancelled" };
+        return res.json({ action: "cancelled" });
       }
 
       const canBypass = isSubAdmin(sub, userId, userRole);
@@ -408,8 +480,7 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
 
       if (!canBypass) {
         if (subRules.length > 0 && !body?.rulesAccepted) {
-          set.status = 400;
-          return { error: "You must read and accept the community rules before joining" };
+          return res.status(400).json({ error: "You must read and accept the community rules before joining" });
         }
 
         if (questions.length > 0) {
@@ -417,8 +488,7 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
           for (let i = 0; i < questions.length; i++) {
             const ans = String(providedAnswers[i]?.answer || "").trim();
             if (!ans) {
-              set.status = 400;
-              return { error: `Please answer question ${i + 1}: ${questions[i]}` };
+              return res.status(400).json({ error: `Please answer question ${i + 1}: ${questions[i]}` });
             }
           }
         }
@@ -467,41 +537,29 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
             });
           }
 
-          return { action: "requested", status: "PENDING" };
+          return res.json({ action: "requested", status: "PENDING" });
         }
       }
 
       await db.subscription.create({
-        data: { userId, subredditId: sub.id }
+        data: { userId, subredditId: sub.id },
       });
       invalidateCache("subs:");
-      return { action: "joined" };
+      return res.json({ action: "joined" });
     } catch (e) {
       console.error(e);
-      set.status = 500;
-      return { error: "Could not change subscription status" };
+      return res.status(500).json({ error: "Could not change subscription status" });
     }
-  }, {
-    body: t.Optional(
-      t.Object({
-        rulesAccepted: t.Optional(t.Boolean()),
-        cancelRequest: t.Optional(t.Boolean()),
-        answers: t.Optional(
-          t.Array(
-            t.Object({
-              question: t.String(),
-              answer: t.String(),
-            })
-          )
-        ),
-      })
-    ),
   })
+);
 
-  .post("/:name/favorite", async ({ params: { name }, userId, set }) => {
-    if (!userId) { set.status = 401; return { error: "Unauthorized" }; }
-    const sub = await db.subreddit.findUnique({ where: { name } });
-    if (!sub) { set.status = 404; return { error: "Not found" }; }
+subredditRoutes.post(
+  "/:name/favorite",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const sub = await db.subreddit.findUnique({ where: { name: req.params.name } });
+    if (!sub) return res.status(404).json({ error: "Not found" });
 
     try {
       const existing = await db.communityFavorite.findUnique({
@@ -512,16 +570,16 @@ export const subredditRoutes = new Elysia({ prefix: "/subreddits" })
         await db.communityFavorite.delete({
           where: { userId_subredditId: { userId, subredditId: sub.id } },
         });
-        return { action: "unfavorited", subredditId: sub.id, name: sub.name };
+        return res.json({ action: "unfavorited", subredditId: sub.id, name: sub.name });
       }
 
       await db.communityFavorite.create({
         data: { userId, subredditId: sub.id },
       });
-      return { action: "favorited", subredditId: sub.id, name: sub.name };
+      return res.json({ action: "favorited", subredditId: sub.id, name: sub.name });
     } catch (e) {
       console.error(e);
-      set.status = 500;
-      return { error: "Could not change favorite status" };
+      return res.status(500).json({ error: "Could not change favorite status" });
     }
-  });
+  })
+);

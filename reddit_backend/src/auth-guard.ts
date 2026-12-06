@@ -1,18 +1,23 @@
-import { Elysia } from "elysia";
+import type { NextFunction, Request, Response } from "express";
+import { verifyJwt } from "./utils/jwt";
 
-export const authGuard = new Elysia()
-  .derive({ as: "global" }, async ({ jwt, headers, set }) => {
-    const auth = headers["authorization"];
-    if (!auth?.startsWith("Bearer ")) {
-      return { userId: undefined as string | undefined, userRole: undefined as string | undefined };
+declare global {
+  namespace Express {
+    interface Request {
+      userId?: string;
+      userRole?: string;
     }
-    try {
-      const payload = await jwt.verify(auth.slice(7));
-      if (!payload || typeof payload.id !== "string") {
-        return { userId: undefined, userRole: undefined };
-      }
-      return { userId: payload.id as string, userRole: payload.role as string | undefined };
-    } catch {
-      return { userId: undefined, userRole: undefined };
+  }
+}
+
+export function authMiddleware(req: Request, _res: Response, next: NextFunction): void {
+  const auth = req.headers.authorization;
+  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
+    const payload = verifyJwt(auth.slice(7).trim());
+    if (payload) {
+      req.userId = payload.id;
+      req.userRole = payload.role;
     }
-  });
+  }
+  next();
+}

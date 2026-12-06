@@ -1,78 +1,83 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
+import { z } from "zod";
 import { db } from "../db";
+import { asyncHandler, validateBody } from "../utils/validate";
 
-export const reportRoutes = new Elysia({ prefix: "/reports" })
-  .post(
-    "/",
-    async ({ body, userId, set }) => {
-      if (!userId) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
+const createReportSchema = z.object({
+  type: z.enum(["POST", "COMMENT", "SUBREDDIT"]),
+  targetId: z.string().min(1),
+  reason: z.string().optional(),
+  reasons: z.array(z.string()).optional(),
+});
 
-      const cleanReasons = Array.isArray(body.reasons)
-        ? body.reasons.map((r) => String(r).trim()).filter(Boolean).slice(0, 8)
-        : [];
-      const combinedReason = (body.reason || "").trim() || cleanReasons.join(", ");
+export const reportRoutes = Router();
 
-      if (!combinedReason) {
-        set.status = 400;
-        return { error: "Please select or enter at least one report reason" };
-      }
-
-      try {
-        const report = await db.report.create({
-          data: {
-            type: body.type,
-            targetId: body.targetId,
-            reason: combinedReason.slice(0, 500),
-            reasons: cleanReasons,
-            reporterId: userId,
-          },
-        });
-
-        const admins = await db.user.findMany({
-          where: { role: "ADMIN", id: { not: userId } },
-          select: { id: true },
-        });
-        if (admins.length > 0) {
-          const targetLabel =
-            body.type === "SUBREDDIT" ? "community" : body.type === "COMMENT" ? "comment" : "post";
-          await db.notification.createMany({
-            data: admins.map((a) => ({
-              type: "NEW_REPORT",
-              userId: a.id,
-              actorId: userId,
-              postId: body.type === "POST" ? body.targetId : null,
-              subredditId: body.type === "SUBREDDIT" ? body.targetId : null,
-              message: `New ${targetLabel} report: ${combinedReason.slice(0, 80)}`,
-            })),
-          });
-        }
-
-        return { message: "Report submitted", report };
-      } catch {
-        set.status = 500;
-        return { error: "Could not create report" };
-      }
-    },
-    {
-      body: t.Object({
-        type: t.Union([t.Literal("POST"), t.Literal("COMMENT"), t.Literal("SUBREDDIT")]),
-        targetId: t.String({ minLength: 1 }),
-        reason: t.Optional(t.String()),
-        reasons: t.Optional(t.Array(t.String())),
-      }),
-    }
-  )
-  .get("/", async ({ userId, userRole, set }) => {
-    if (!userId || userRole !== "ADMIN") {
-      set.status = 403;
-      return { error: "Forbidden" };
+reportRoutes.post(
+  "/",
+  validateBody(createReportSchema),
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
-    return await db.report.findMany({
+    const { type, targetId, reason, reasons } = req.body;
+    const cleanReasons = Array.isArray(reasons)
+      ? reasons.map((r: string) => String(r).trim()).filter(Boolean).slice(0, 8)
+      : [];
+    const combinedReason = (reason || "").trim() || cleanReasons.join(", ");
+
+    if (!combinedReason) {
+      return res.status(400).json({ error: "Please select or enter at least one report reason" });
+    }
+
+    try {
+      const report = await db.report.create({
+        data: {
+          type,
+          targetId,
+          reason: combinedReason.slice(0, 500),
+          reasons: cleanReasons,
+          reporterId: userId,
+        },
+      });
+
+      const admins = await db.user.findMany({
+        where: { role: "ADMIN", id: { not: userId } },
+        select: { id: true },
+      });
+      if (admins.length > 0) {
+        const targetLabel = type === "SUBREDDIT" ? "community" : type === "COMMENT" ? "comment" : "post";
+        await db.notification.createMany({
+          data: admins.map((a) => ({
+            type: "NEW_REPORT",
+            userId: a.id,
+            actorId: userId,
+            postId: type === "POST" ? targetId : null,
+            subredditId: type === "SUBREDDIT" ? targetId : null,
+            message: `New ${targetLabel} report: ${combinedReason.slice(0, 80)}`,
+          })),
+        });
+      }
+
+      return res.json({ message: "Report submitted", report });
+    } catch {
+      return res.status(500).json({ error: "Could not create report" });
+    }
+  })
+);
+
+reportRoutes.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    if (!req.userId || req.userRole !== "ADMIN") {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const reports = await db.report.findMany({
       include: { reporter: { select: { username: true } } },
       orderBy: { createdAt: "desc" },
     });
-  });
+    return res.json(reports);
+  })
+);

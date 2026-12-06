@@ -1,6 +1,8 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
+import { z } from "zod";
 import { db, invalidateCache } from "../db";
 import { isSubAdmin } from "../utils/community-moderation";
+import { asyncHandler, validateBody } from "../utils/validate";
 
 export interface CommunityRuleInput {
   id?: string;
@@ -42,119 +44,117 @@ export function sanitizeJoinQuestions(input: unknown): string[] {
   return out;
 }
 
-export const communityRecruitmentRoutes = new Elysia()
-  .get("/my-join-requests", async ({ userId }) => {
-    if (!userId) return [];
+const reviewRequestSchema = z.object({
+  action: z.enum(["APPROVE", "REJECT"]),
+  reason: z.string().max(200).optional(),
+});
+
+export const communityRecruitmentRoutes = Router();
+
+communityRecruitmentRoutes.get(
+  "/my-join-requests",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.json([]);
     const rows = await db.communityJoinRequest.findMany({
       where: { userId, status: "PENDING" },
       select: { subredditId: true, status: true, subreddit: { select: { name: true } } },
     });
-    return rows.map((r) => ({ subredditId: r.subredditId, status: r.status, name: r.subreddit.name }));
+    return res.json(rows.map((r) => ({ subredditId: r.subredditId, status: r.status, name: r.subreddit.name })));
   })
+);
 
-  .get("/:name/join-requests", async ({ params: { name }, userId, userRole, set }: any) => {
-    if (!userId) {
-      set.status = 401;
-      return { error: "Unauthorized" };
-    }
+communityRecruitmentRoutes.get(
+  "/:name/join-requests",
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const name = req.params.name;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
     const sub = await db.subreddit.findUnique({
       where: { name },
       include: { moderators: { select: { id: true } } },
     });
-    if (!sub) {
-      set.status = 404;
-      return { error: "Subreddit not found" };
-    }
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
     if (!isSubAdmin(sub, userId, userRole)) {
-      set.status = 403;
-      return { error: "Forbidden: Community moderator or admin required" };
+      return res.status(403).json({ error: "Forbidden: Community moderator or admin required" });
     }
 
-    return db.communityJoinRequest.findMany({
+    const list = await db.communityJoinRequest.findMany({
       where: { subredditId: sub.id, status: "PENDING" },
       include: {
         user: { select: { id: true, username: true, avatarColor: true, avatarUrl: true, karma: true } },
       },
       orderBy: { createdAt: "desc" },
     });
+    return res.json(list);
   })
+);
 
-  .post(
-    "/:name/join-requests/:requestId/review",
-    async ({ params: { name, requestId }, body, userId, userRole, set }: any) => {
-      if (!userId) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-      const sub = await db.subreddit.findUnique({
-        where: { name },
-        include: { moderators: { select: { id: true } } },
-      });
-      if (!sub) {
-        set.status = 404;
-        return { error: "Subreddit not found" };
-      }
-      if (!isSubAdmin(sub, userId, userRole)) {
-        set.status = 403;
-        return { error: "Forbidden: Community moderator or admin required" };
-      }
+communityRecruitmentRoutes.post(
+  "/:name/join-requests/:requestId/review",
+  validateBody(reviewRequestSchema),
+  asyncHandler(async (req, res) => {
+    const { userId, userRole } = req;
+    const { name, requestId } = req.params;
+    const body = req.body;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-      const reqRow = await db.communityJoinRequest.findFirst({
-        where: { id: requestId, subredditId: sub.id },
-      });
-      if (!reqRow) {
-        set.status = 404;
-        return { error: "Application not found" };
-      }
-      if (reqRow.status !== "PENDING") {
-        set.status = 400;
-        return { error: `Application has already been ${reqRow.status.toLowerCase()}` };
-      }
-
-      const nextStatus = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
-
-      await db.$transaction(async (tx) => {
-        await tx.communityJoinRequest.update({
-          where: { id: reqRow.id },
-          data: {
-            status: nextStatus,
-            note: body.reason?.trim() || null,
-            reviewedById: userId,
-            reviewedAt: new Date(),
-          },
-        });
-
-        if (nextStatus === "APPROVED") {
-          await tx.subscription.upsert({
-            where: { userId_subredditId: { userId: reqRow.userId, subredditId: sub.id } },
-            update: {},
-            create: { userId: reqRow.userId, subredditId: sub.id },
-          });
-        }
-      });
-
-      if (reqRow.userId !== userId) {
-        await db.notification.create({
-          data: {
-            type: nextStatus === "APPROVED" ? "JOIN_REQUEST_APPROVED" : "JOIN_REQUEST_REJECTED",
-            userId: reqRow.userId,
-            actorId: userId,
-            subredditId: sub.id,
-            message:
-              nextStatus === "APPROVED"
-                ? `Welcome! Your application to join d/${sub.name} was approved`
-                : `Your request to join d/${sub.name} was declined${body.reason?.trim() ? `: ${body.reason.trim()}` : ""}`,
-          },
-        });
-      }
-
-      invalidateCache("subs:");
-      return { status: nextStatus, message: `Application ${nextStatus.toLowerCase()}` };
-    },
-    {
-      body: t.Object({
-        action: t.Union([t.Literal("APPROVE"), t.Literal("REJECT")]),
-        reason: t.Optional(t.String({ maxLength: 200 })),
-      }),
+    const sub = await db.subreddit.findUnique({
+      where: { name },
+      include: { moderators: { select: { id: true } } },
+    });
+    if (!sub) return res.status(404).json({ error: "Subreddit not found" });
+    if (!isSubAdmin(sub, userId, userRole)) {
+      return res.status(403).json({ error: "Forbidden: Community moderator or admin required" });
     }
-  );
+
+    const reqRow = await db.communityJoinRequest.findFirst({
+      where: { id: requestId, subredditId: sub.id },
+    });
+    if (!reqRow) return res.status(404).json({ error: "Application not found" });
+    if (reqRow.status !== "PENDING") {
+      return res.status(400).json({ error: `Application has already been ${reqRow.status.toLowerCase()}` });
+    }
+
+    const nextStatus = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
+
+    await db.$transaction(async (tx) => {
+      await tx.communityJoinRequest.update({
+        where: { id: reqRow.id },
+        data: {
+          status: nextStatus,
+          note: body.reason?.trim() || null,
+          reviewedById: userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (nextStatus === "APPROVED") {
+        await tx.subscription.upsert({
+          where: { userId_subredditId: { userId: reqRow.userId, subredditId: sub.id } },
+          update: {},
+          create: { userId: reqRow.userId, subredditId: sub.id },
+        });
+      }
+    });
+
+    if (reqRow.userId !== userId) {
+      await db.notification.create({
+        data: {
+          type: nextStatus === "APPROVED" ? "JOIN_REQUEST_APPROVED" : "JOIN_REQUEST_REJECTED",
+          userId: reqRow.userId,
+          actorId: userId,
+          subredditId: sub.id,
+          message:
+            nextStatus === "APPROVED"
+              ? `Welcome! Your application to join d/${sub.name} was approved`
+              : `Your request to join d/${sub.name} was declined${body.reason?.trim() ? `: ${body.reason.trim()}` : ""}`,
+        },
+      });
+    }
+
+    invalidateCache("subs:");
+    return res.json({ status: nextStatus, message: `Application ${nextStatus.toLowerCase()}` });
+  })
+);

@@ -1,24 +1,45 @@
-import { Elysia, t } from "elysia";
+import { Router, type Response } from "express";
+import { z } from "zod";
 import { db, invalidateCache } from "../db";
 import { ensureBotSchedulerConfig } from "../bots/bot-personas";
 import { triggerBotCycle } from "../bots/bot-scheduler";
+import { asyncHandler, validateBody } from "../utils/validate";
 
-function requireAdmin(userId: string | null, userRole: string | null, set: any) {
+function requireAdmin(userId: string | undefined, userRole: string | undefined, res: Response): boolean {
   if (!userId) {
-    set.status = 401;
-    return { error: "Unauthorized" };
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
   }
   if (userRole !== "ADMIN") {
-    set.status = 403;
-    return { error: "Forbidden: Admin access required" };
+    res.status(403).json({ error: "Forbidden: Admin access required" });
+    return false;
   }
-  return null;
+  return true;
 }
 
-export const adminRoutes = new Elysia({ prefix: "/admin" })
-  .get("/stats", async ({ userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
+const userRoleSchema = z.object({ role: z.enum(["USER", "ADMIN"]) });
+
+const reportActionSchema = z.object({
+  action: z.enum(["RESOLVE", "DISMISS", "DELETE_TARGET", "CLEAR_TAGS", "REOPEN"]),
+});
+
+const botConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  postIntervalHours: z.number().min(1).max(168).optional(),
+  engageIntervalMinutes: z.number().min(5).max(1440).optional(),
+  maxBotPosts: z.number().min(20).max(2000).optional(),
+});
+
+const botRunSchema = z.object({
+  mode: z.enum(["auto", "post", "engage", "all"]),
+});
+
+export const adminRoutes = Router();
+
+adminRoutes.get(
+  "/stats",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
     const [users, posts, comments, subreddits, pendingReports, resolvedReports] = await Promise.all([
       db.user.count(),
@@ -29,15 +50,17 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       db.report.count({ where: { resolved: true } }),
     ]);
 
-    return { users, posts, comments, subreddits, pendingReports, resolvedReports };
+    return res.json({ users, posts, comments, subreddits, pendingReports, resolvedReports });
   })
+);
 
-  .get("/users", async ({ query, userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
+adminRoutes.get(
+  "/users",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
-    const q = (query?.q as string | undefined)?.trim();
-    return db.user.findMany({
+    const q = typeof req.query?.q === "string" ? req.query.q.trim() : undefined;
+    const users = await db.user.findMany({
       where: q
         ? {
             OR: [
@@ -61,40 +84,40 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       orderBy: { createdAt: "desc" },
       take: 100,
     });
+    return res.json(users);
   })
+);
 
-  .patch(
-    "/users/:id/role",
-    async ({ params: { id }, body, userId, userRole, set }: any) => {
-      const deny = requireAdmin(userId, userRole, set);
-      if (deny) return deny;
+adminRoutes.patch(
+  "/users/:id/role",
+  validateBody(userRoleSchema),
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
+    const id = req.params.id;
+    if (id === req.userId && req.body.role !== "ADMIN") {
+      return res.status(400).json({ error: "Cannot demote your own admin account" });
+    }
 
-      if (id === userId && body.role !== "ADMIN") {
-        set.status = 400;
-        return { error: "Cannot demote your own admin account" };
-      }
+    try {
+      const updated = await db.user.update({
+        where: { id },
+        data: { role: req.body.role },
+        select: { id: true, username: true, email: true, role: true },
+      });
+      return res.json(updated);
+    } catch {
+      return res.status(404).json({ error: "User not found" });
+    }
+  })
+);
 
-      try {
-        return await db.user.update({
-          where: { id },
-          data: { role: body.role },
-          select: { id: true, username: true, email: true, role: true },
-        });
-      } catch {
-        set.status = 404;
-        return { error: "User not found" };
-      }
-    },
-    { body: t.Object({ role: t.Union([t.Literal("USER"), t.Literal("ADMIN")]) }) }
-  )
-
-  .delete("/users/:id", async ({ params: { id }, userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
-
-    if (id === userId) {
-      set.status = 400;
-      return { error: "Cannot delete your own admin account" };
+adminRoutes.delete(
+  "/users/:id",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
+    const id = req.params.id;
+    if (id === req.userId) {
+      return res.status(400).json({ error: "Cannot delete your own admin account" });
     }
 
     try {
@@ -105,18 +128,19 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       });
       invalidateCache("posts:");
       invalidateCache("subs:");
-      return { message: "User deleted" };
+      return res.json({ message: "User deleted" });
     } catch {
-      set.status = 404;
-      return { error: "User not found" };
+      return res.status(404).json({ error: "User not found" });
     }
   })
+);
 
-  .get("/reports", async ({ query, userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
+adminRoutes.get(
+  "/reports",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
-    const status = (query?.status as string | undefined) || "all";
+    const status = typeof req.query?.status === "string" ? req.query.status : "all";
     const where = status === "pending" ? { resolved: false } : status === "resolved" ? { resolved: true } : undefined;
 
     const reports = await db.report.findMany({
@@ -171,144 +195,134 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
         : [],
     ]);
 
-    const postMap = new Map(posts.map((p) => [p.id, p]));
-    const commentMap = new Map(comments.map((c) => [c.id, c]));
-    const subMap = new Map(subs.map((s) => [s.id, s]));
+    const postMap = new Map(posts.map((p): [string, any] => [p.id, p]));
+    const commentMap = new Map(comments.map((c): [string, any] => [c.id, c]));
+    const subMap = new Map(subs.map((s): [string, any] => [s.id, s]));
 
-    return reports.map((r) => {
-      const target =
-        r.type === "POST"
-          ? postMap.get(r.targetId) || null
-          : r.type === "COMMENT"
-          ? commentMap.get(r.targetId) || null
-          : r.type === "SUBREDDIT"
-          ? subMap.get(r.targetId) || null
-          : null;
-      return { ...r, target, targetDeleted: !target };
-    });
+    return res.json(
+      reports.map((r) => {
+        const target =
+          r.type === "POST"
+            ? postMap.get(r.targetId) || null
+            : r.type === "COMMENT"
+            ? commentMap.get(r.targetId) || null
+            : r.type === "SUBREDDIT"
+            ? subMap.get(r.targetId) || null
+            : null;
+        return { ...r, target, targetDeleted: !target };
+      })
+    );
   })
+);
 
-  .patch(
-    "/reports/:id",
-    async ({ params: { id }, body, userId, userRole, set }: any) => {
-      const deny = requireAdmin(userId, userRole, set);
-      if (deny) return deny;
+adminRoutes.patch(
+  "/reports/:id",
+  validateBody(reportActionSchema),
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
+    const id = req.params.id;
+    const userId = req.userId!;
 
-      const report = await db.report.findUnique({ where: { id } });
-      if (!report) {
-        set.status = 404;
-        return { error: "Report not found" };
-      }
+    const report = await db.report.findUnique({ where: { id } });
+    if (!report) return res.status(404).json({ error: "Report not found" });
 
-      if (body.action === "CLEAR_TAGS") {
-        try {
-          if (report.type === "SUBREDDIT") {
-            const sub = await db.subreddit.update({
-              where: { id: report.targetId },
-              data: { tags: [] },
+    if (req.body.action === "CLEAR_TAGS") {
+      try {
+        if (report.type === "SUBREDDIT") {
+          const sub = await db.subreddit.update({ where: { id: report.targetId }, data: { tags: [] } });
+          if (sub.creatorId && sub.creatorId !== userId) {
+            await db.notification.create({
+              data: {
+                type: "MOD_ACTION",
+                userId: sub.creatorId,
+                actorId: userId,
+                subredditId: sub.id,
+                message: `Admin cleared tags on community d/${sub.name} due to a tag report`,
+              },
             });
-            if (sub.creatorId && sub.creatorId !== userId) {
-              await db.notification.create({
-                data: {
-                  type: "MOD_ACTION",
-                  userId: sub.creatorId,
-                  actorId: userId,
-                  subredditId: sub.id,
-                  message: `Admin cleared tags on community d/${sub.name} due to a tag report`,
-                },
-              });
-            }
-          } else if (report.type === "POST") {
-            const p = await db.post.update({
-              where: { id: report.targetId },
-              data: { tags: [] },
+          }
+        } else if (report.type === "POST") {
+          const p = await db.post.update({ where: { id: report.targetId }, data: { tags: [] } });
+          if (p.authorId !== userId) {
+            await db.notification.create({
+              data: {
+                type: "MOD_ACTION",
+                userId: p.authorId,
+                actorId: userId,
+                postId: p.id,
+                message: `Admin cleared tags on "${p.title.slice(0, 60)}" due to a tag report`,
+              },
             });
-            if (p.authorId !== userId) {
-              await db.notification.create({
-                data: {
-                  type: "MOD_ACTION",
-                  userId: p.authorId,
-                  actorId: userId,
-                  postId: p.id,
-                  message: `Admin cleared tags on "${p.title.slice(0, 60)}" due to a tag report`,
-                },
-              });
-            }
           }
-          invalidateCache("posts:");
-          invalidateCache("subs:");
-          invalidateCache("tags:");
-        } catch {
-          // Ignore if target deleted
         }
-        await db.report.update({ where: { id }, data: { resolved: true } });
-        return { message: "Tags cleared and report resolved" };
+        invalidateCache("posts:");
+        invalidateCache("subs:");
+        invalidateCache("tags:");
+      } catch {
+        // Ignore if target deleted
       }
-
-      if (body.action === "DELETE_TARGET") {
-        try {
-          if (report.type === "POST") {
-            await db.post.delete({ where: { id: report.targetId } });
-          } else if (report.type === "COMMENT") {
-            await db.comment.delete({ where: { id: report.targetId } });
-          } else if (report.type === "SUBREDDIT") {
-            await db.post.deleteMany({ where: { subredditId: report.targetId } });
-            await db.subreddit.delete({ where: { id: report.targetId } });
-          }
-          invalidateCache("posts:");
-          invalidateCache("subs:");
-          invalidateCache("tags:");
-        } catch {
-          // Target may already be deleted; still mark report resolved
-        }
-        await db.report.updateMany({ where: { targetId: report.targetId }, data: { resolved: true } });
-        return { message: "Target removed and reports resolved" };
-      }
-
-      const nextResolved = body.action !== "REOPEN";
-      const updated = await db.report.update({ where: { id }, data: { resolved: nextResolved } });
-      return updated;
-    },
-    {
-      body: t.Object({
-        action: t.Union([
-          t.Literal("RESOLVE"),
-          t.Literal("DISMISS"),
-          t.Literal("DELETE_TARGET"),
-          t.Literal("CLEAR_TAGS"),
-          t.Literal("REOPEN"),
-        ]),
-      }),
+      await db.report.update({ where: { id }, data: { resolved: true } });
+      return res.json({ message: "Tags cleared and report resolved" });
     }
-  )
 
-  .delete("/reports/:id", async ({ params: { id }, userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
+    if (req.body.action === "DELETE_TARGET") {
+      try {
+        if (report.type === "POST") {
+          await db.post.delete({ where: { id: report.targetId } });
+        } else if (report.type === "COMMENT") {
+          await db.comment.delete({ where: { id: report.targetId } });
+        } else if (report.type === "SUBREDDIT") {
+          await db.post.deleteMany({ where: { subredditId: report.targetId } });
+          await db.subreddit.delete({ where: { id: report.targetId } });
+        }
+        invalidateCache("posts:");
+        invalidateCache("subs:");
+        invalidateCache("tags:");
+      } catch {
+        // Target may already be deleted
+      }
+      await db.report.updateMany({ where: { targetId: report.targetId }, data: { resolved: true } });
+      return res.json({ message: "Target removed and reports resolved" });
+    }
+
+    const nextResolved = req.body.action !== "REOPEN";
+    const updated = await db.report.update({ where: { id }, data: { resolved: nextResolved } });
+    return res.json(updated);
+  })
+);
+
+adminRoutes.delete(
+  "/reports/:id",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
     try {
-      await db.report.delete({ where: { id } });
-      return { message: "Report deleted" };
+      await db.report.delete({ where: { id: req.params.id } });
+      return res.json({ message: "Report deleted" });
     } catch {
-      set.status = 404;
-      return { error: "Report not found" };
+      return res.status(404).json({ error: "Report not found" });
     }
   })
+);
 
-  .get("/subreddits", async ({ userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
-    return db.subreddit.findMany({
+adminRoutes.get(
+  "/subreddits",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
+    const list = await db.subreddit.findMany({
       include: {
         creator: { select: { id: true, username: true } },
         _count: { select: { posts: true, subscribers: true, moderators: true } },
       },
       orderBy: { createdAt: "desc" },
     });
+    return res.json(list);
   })
+);
 
-  .get("/bots", async ({ userId, userRole, set }: any) => {
-    const deny = requireAdmin(userId, userRole, set);
-    if (deny) return deny;
+adminRoutes.get(
+  "/bots",
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
     const [config, bots] = await Promise.all([
       ensureBotSchedulerConfig(),
@@ -326,54 +340,41 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
       }),
     ]);
 
-    return { config, bots };
+    return res.json({ config, bots });
   })
+);
 
-  .patch(
-    "/bots/config",
-    async ({ body, userId, userRole, set }: any) => {
-      const deny = requireAdmin(userId, userRole, set);
-      if (deny) return deny;
+adminRoutes.patch(
+  "/bots/config",
+  validateBody(botConfigSchema),
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
-      await ensureBotSchedulerConfig();
-      return db.botSchedulerConfig.update({
-        where: { id: "default" },
-        data: {
-          ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
-          ...(body.postIntervalHours !== undefined
-            ? { postIntervalHours: body.postIntervalHours }
-            : {}),
-          ...(body.engageIntervalMinutes !== undefined
-            ? { engageIntervalMinutes: body.engageIntervalMinutes }
-            : {}),
-          ...(body.maxBotPosts !== undefined ? { maxBotPosts: body.maxBotPosts } : {}),
-        },
-      });
-    },
-    {
-      body: t.Object({
-        enabled: t.Optional(t.Boolean()),
-        postIntervalHours: t.Optional(t.Number({ minimum: 1, maximum: 168 })),
-        engageIntervalMinutes: t.Optional(t.Number({ minimum: 5, maximum: 1440 })),
-        maxBotPosts: t.Optional(t.Number({ minimum: 20, maximum: 2000 })),
-      }),
-    }
-  )
+    await ensureBotSchedulerConfig();
+    const updated = await db.botSchedulerConfig.update({
+      where: { id: "default" },
+      data: {
+        ...(req.body.enabled !== undefined ? { enabled: req.body.enabled } : {}),
+        ...(req.body.postIntervalHours !== undefined ? { postIntervalHours: req.body.postIntervalHours } : {}),
+        ...(req.body.engageIntervalMinutes !== undefined
+          ? { engageIntervalMinutes: req.body.engageIntervalMinutes }
+          : {}),
+        ...(req.body.maxBotPosts !== undefined ? { maxBotPosts: req.body.maxBotPosts } : {}),
+      },
+    });
+    return res.json(updated);
+  })
+);
 
-  .post(
-    "/bots/run",
-    async ({ body, userId, userRole, set }: any) => {
-      const deny = requireAdmin(userId, userRole, set);
-      if (deny) return deny;
+adminRoutes.post(
+  "/bots/run",
+  validateBody(botRunSchema),
+  asyncHandler(async (req, res) => {
+    if (!requireAdmin(req.userId, req.userRole, res)) return;
 
-      const mode = body?.mode || "all";
-      const result = await triggerBotCycle(mode, true);
-      const config = await ensureBotSchedulerConfig();
-      return { result, config };
-    },
-    {
-      body: t.Object({
-        mode: t.Union([t.Literal("auto"), t.Literal("post"), t.Literal("engage"), t.Literal("all")]),
-      }),
-    }
-  );
+    const mode = req.body?.mode || "all";
+    const result = await triggerBotCycle(mode, true);
+    const config = await ensureBotSchedulerConfig();
+    return res.json({ result, config });
+  })
+);

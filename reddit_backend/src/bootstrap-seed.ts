@@ -1,6 +1,7 @@
 import { db as prisma } from "./db";
 import { ensureBotPersonas, ensureBotSchedulerConfig } from "./bots/bot-personas";
 import { seedRichCatalog } from "./seeds/seed-rich-catalog";
+import { hashPassword } from "./utils/password";
 
 /**
  * Idempotently ensure the default admin account, bot personas, scheduler config,
@@ -15,7 +16,7 @@ export async function ensureDefaultSeed() {
   const existingUser = await prisma.user.findFirst({
     where: { OR: [{ username: adminUsername }, { email: adminEmail }] },
   });
-  const hashedPassword = existingUser ? existingUser.password : await Bun.password.hash(adminPassword);
+  const hashedPassword = existingUser ? existingUser.password : await hashPassword(adminPassword);
 
   const adminUser = existingUser
     ? await prisma.user.update({

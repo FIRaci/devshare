@@ -1,6 +1,8 @@
-import { Elysia, t } from "elysia";
+import { Router } from "express";
 import { timingSafeEqual } from "crypto";
+import { z } from "zod";
 import { triggerBotCycle, type BotCycleMode } from "../bots/bot-scheduler";
+import { asyncHandler, validateBody } from "../utils/validate";
 
 function matchesCronSecret(provided: string | null | undefined, expected: string | undefined): boolean {
   if (!expected || !provided) return false;
@@ -10,39 +12,41 @@ function matchesCronSecret(provided: string | null | undefined, expected: string
   return timingSafeEqual(a, b);
 }
 
-export const botRoutes = new Elysia({ prefix: "/bots" }).post(
+const tickSchema = z
+  .object({
+    mode: z.enum(["auto", "post", "engage", "all"]).optional(),
+    force: z.boolean().optional(),
+  })
+  .optional();
+
+export const botRoutes = Router();
+
+botRoutes.post(
   "/tick",
-  async ({ headers, query, body, userId, userRole, set }: any) => {
+  validateBody(tickSchema),
+  asyncHandler(async (req, res) => {
     const cronSecret = process.env.BOT_CRON_SECRET?.trim();
+    const authHeader = req.headers.authorization;
     const headerSecret =
-      headers["x-bot-secret"] ||
-      (headers["authorization"]?.startsWith("Bearer ")
-        ? headers["authorization"].slice(7).trim()
+      (req.headers["x-bot-secret"] as string | undefined) ||
+      (typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
         : undefined) ||
-      (query?.secret as string | undefined);
+      (typeof req.query?.secret === "string" ? req.query.secret : undefined);
 
     const isCronAuthorized = matchesCronSecret(headerSecret, cronSecret);
-    const isAdmin = Boolean(userId && userRole === "ADMIN");
+    const isAdmin = Boolean(req.userId && req.userRole === "ADMIN");
 
     if (!isCronAuthorized && !isAdmin) {
-      set.status = 401;
-      return { error: "Unauthorized: valid BOT_CRON_SECRET or ADMIN session required" };
+      return res.status(401).json({ error: "Unauthorized: valid BOT_CRON_SECRET or ADMIN session required" });
     }
 
     const mode: BotCycleMode =
-      body?.mode === "post" || body?.mode === "engage" || body?.mode === "all"
-        ? body.mode
+      req.body?.mode === "post" || req.body?.mode === "engage" || req.body?.mode === "all"
+        ? req.body.mode
         : "auto";
-    const force = Boolean(body?.force);
+    const force = Boolean(req.body?.force);
 
-    return triggerBotCycle(mode, force);
-  },
-  {
-    body: t.Optional(
-      t.Object({
-        mode: t.Optional(t.Union([t.Literal("auto"), t.Literal("post"), t.Literal("engage"), t.Literal("all")])),
-        force: t.Optional(t.Boolean()),
-      })
-    ),
-  }
+    return res.json(await triggerBotCycle(mode, force));
+  })
 );

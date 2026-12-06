@@ -1,11 +1,15 @@
-import { Elysia } from "elysia";
+import { Router } from "express";
 import { db } from "../db";
+import { asyncHandler } from "../utils/validate";
 
-export const notificationRoutes = new Elysia({ prefix: "/notifications" })
-  .get("/", async ({ userId, set }) => {
+export const notificationRoutes = Router();
+
+notificationRoutes.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
     if (!userId) {
-      set.status = 401;
-      return { error: "Unauthorized" };
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
     const notifications = await db.notification.findMany({
@@ -23,30 +27,38 @@ export const notificationRoutes = new Elysia({ prefix: "/notifications" })
       : [];
     const subNameMap = new Map(subs.map((s) => [s.id, s.name]));
 
-    return notifications.map((n) => ({
-      ...n,
-      subredditName: n.subredditId ? subNameMap.get(n.subredditId) || null : null,
-    }));
+    return res.json(
+      notifications.map((n) => ({
+        ...n,
+        subredditName: n.subredditId ? subNameMap.get(n.subredditId) || null : null,
+      }))
+    );
   })
+);
 
-  .post("/:id/read", async ({ params: { id }, userId, set }) => {
+notificationRoutes.post(
+  "/:id/read",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
     if (!userId) {
-      set.status = 401;
-      return { error: "Unauthorized" };
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
     await db.notification.updateMany({
-      where: { id, userId },
+      where: { id: req.params.id, userId },
       data: { isRead: true },
     });
 
-    return { success: true };
+    return res.json({ success: true });
   })
+);
 
-  .post("/readAll", async ({ userId, set }) => {
+notificationRoutes.post(
+  "/readAll",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
     if (!userId) {
-      set.status = 401;
-      return { error: "Unauthorized" };
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
     await db.notification.updateMany({
@@ -54,5 +66,6 @@ export const notificationRoutes = new Elysia({ prefix: "/notifications" })
       data: { isRead: true },
     });
 
-    return { success: true };
-  });
+    return res.json({ success: true });
+  })
+);
