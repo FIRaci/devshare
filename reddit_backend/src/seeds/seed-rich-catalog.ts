@@ -4,8 +4,19 @@ import { RICH_COMMUNITIES } from "./rich-communities-data";
 import { RICH_POSTS_PART_1, type SeedPostSpec } from "./rich-posts-part1";
 import { RICH_POSTS_PART_2 } from "./rich-posts-part2";
 import { STARTER_COMMENT_THREADS } from "./rich-engagement-data";
+import { TECH_NEWS_POST_POOL } from "../bots/bot-tech-news-pool";
 
-const ALL_SEED_POSTS: SeedPostSpec[] = [...RICH_POSTS_PART_1, ...RICH_POSTS_PART_2];
+const TECH_SEED_POSTS: SeedPostSpec[] = TECH_NEWS_POST_POOL.slice(0, 8).map((t, idx) => ({
+  title: t.title,
+  sub: t.sub,
+  authorUsername: t.authorUsername,
+  tags: t.tags,
+  hoursAgo: idx + 1,
+  content: t.content,
+  voteMix: [Math.max(4, 11 - idx), idx % 2],
+}));
+
+const ALL_SEED_POSTS: SeedPostSpec[] = [...TECH_SEED_POSTS, ...RICH_POSTS_PART_1, ...RICH_POSTS_PART_2];
 
 /**
  * Recomputes User.karma for seeded bot/admin accounts from net UP (+1) / DOWN (-1) votes

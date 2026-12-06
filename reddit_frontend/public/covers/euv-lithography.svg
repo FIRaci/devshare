@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A1026"/>
+      <stop offset="100%" stop-color="#182452"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <g opacity="0.1" stroke="#fff" stroke-width="1">
+    <line x1="0" y1="157" x2="1200" y2="157"/><line x1="0" y1="315" x2="1200" y2="315"/><line x1="0" y1="472" x2="1200" y2="472"/>
+    <line x1="300" y1="0" x2="300" y2="630"/><line x1="600" y1="0" x2="600" y2="630"/><line x1="900" y1="0" x2="900" y2="630"/>
+  </g>
+  <g>
+      <polygon points="750,430 920,165 1090,430" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-width="2.5"/>
+      <circle cx="920" cy="315" r="85" fill="#22D3EE" fill-opacity="0.22" stroke="#22D3EE" stroke-width="2"/>
+      <line x1="740" y1="315" x2="1100" y2="315" stroke="#fff" stroke-opacity="0.5" stroke-dasharray="6 6"/>
+    </g>
+  <rect x="72" y="136" width="10" height="358" rx="5" fill="#60A5FA"/>
+  <text x="108" y="176" fill="#60A5FA" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="800" letter-spacing="2.4">SEMICONDUCTOR EQUIPMENT · OPTICS</text>
+  <text x="108" y="242" fill="#F8FAFC" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="800">High-NA EUV Lithography</text>
+  <text x="108" y="296" fill="#F8FAFC" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="800">at 0.55 Aperture</text>
+  <text x="108" y="446" fill="#CBD5E1" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="600">13.5nm Wavelength · Sub-8nm Metal Pitch Patterning</text>
+  <text x="108" y="492" fill="#22D3EE" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700">DEVSHARE TECH &amp; SILICON DIGEST</text>
+</svg>

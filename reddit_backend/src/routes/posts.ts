@@ -219,6 +219,63 @@ export const postRoutes = new Elysia({ prefix: "/posts" })
     return bookmarks.map(b => b.post);
   })
 
+  // GET hot and latest news highlights for the right sidebar (respecting private communities)
+  .get("/highlights", async ({ userId, userRole }: any) => {
+    if (!userId) {
+      const cached = getCached<any>("posts:highlights:pub");
+      if (cached) return cached;
+    }
+
+    const subWhere =
+      userRole === "ADMIN"
+        ? {}
+        : userId
+          ? {
+              OR: [
+                { isPrivate: false },
+                { creatorId: userId },
+                { moderators: { some: { id: userId } } },
+                { subscribers: { some: { userId } } },
+              ],
+            }
+          : { isPrivate: false };
+
+    const recent = await db.post.findMany({
+      where: { status: "APPROVED", subreddit: subWhere },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        mediaUrl: true,
+        mediaType: true,
+        attachments: true,
+        tags: true,
+        createdAt: true,
+        subreddit: { select: { id: true, name: true } },
+        author: { select: { username: true } },
+        votes: { select: { type: true } },
+        _count: { select: { comments: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    });
+
+    const latest = recent.slice(0, 6);
+    const hasImg = (p: any) =>
+      Boolean(p.mediaUrl) ||
+      (Array.isArray(p.attachments) && p.attachments.some((a: any) => a?.type === "IMAGE")) ||
+      /!\[[^\]]*\]\(([^)\s]+)\)/.test(p.content || "");
+    const score = (p: any) =>
+      (p.votes || []).reduce((acc: number, v: any) => acc + (v.type === "UP" ? 1 : -1), 0) +
+      (p._count?.comments ?? 0) * 2 +
+      (hasImg(p) ? 2 : 0);
+
+    const hot = [...recent].sort((a, b) => score(b) - score(a)).slice(0, 6);
+    const payload = { hot, latest };
+    if (!userId) setCache("posts:highlights:pub", payload, 15000);
+    return payload;
+  })
+
   // GET single post with full comments tree
   .get("/:id", async ({ params: { id }, userId, userRole, set }: any) => {
     const post = await db.post.findUnique({

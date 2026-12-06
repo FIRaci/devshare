@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F0C14"/>
+      <stop offset="100%" stop-color="#381321"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FB7185" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <g opacity="0.1" stroke="#fff" stroke-width="1">
+    <line x1="0" y1="157" x2="1200" y2="157"/><line x1="0" y1="315" x2="1200" y2="315"/><line x1="0" y1="472" x2="1200" y2="472"/>
+    <line x1="300" y1="0" x2="300" y2="630"/><line x1="600" y1="0" x2="600" y2="630"/><line x1="900" y1="0" x2="900" y2="630"/>
+  </g>
+  <g transform="translate(920,315)">
+    <path d="M0,-165 L135,-105 V15 C135,105 60,160 0,185 C-60,160 -135,105 -135,15 V-105 Z" fill="#FB7185" fill-opacity="0.18" stroke="#FB7185" stroke-width="3"/>
+    <circle r="48" fill="#F97316" fill-opacity="0.35" stroke="#fff" stroke-opacity="0.6" stroke-width="2"/>
+  </g>
+  <rect x="72" y="136" width="10" height="358" rx="5" fill="#FB7185"/>
+  <text x="108" y="176" fill="#FB7185" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="800" letter-spacing="2.4">SYSTEMS SECURITY · ROOT OF TRUST</text>
+  <text x="108" y="242" fill="#F8FAFC" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="800">Confidential Computing &amp;</text>
+  <text x="108" y="296" fill="#F8FAFC" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="800">Silicon Enclaves</text>
+  <text x="108" y="446" fill="#CBD5E1" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="600">Hardware Attestation · Memory Encryption · Supply Chain</text>
+  <text x="108" y="492" fill="#F97316" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700">DEVSHARE TECH &amp; SILICON DIGEST</text>
+</svg>

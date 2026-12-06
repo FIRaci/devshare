@@ -1,0 +1,88 @@
+import type { DailyPostTemplate } from "./bot-content-pool";
+
+export const TECH_NEWS_POST_POOL: DailyPostTemplate[] = [
+  {
+    sub: "tech-news",
+    authorUsername: "nina_silicon",
+    title: "NVIDIA Blackwell Ultra & Rubin Roadmap: Pushing FP4 Inference and NVLink Scaling",
+    tags: ["nvidia", "gpu", "ai-chips", "blackwell"],
+    content: "![NVIDIA Blackwell Architecture](/covers/nvidia-blackwell.svg)\n\nNext-generation AI clusters are shifting rapidly from raw FP16 FLOPS toward **FP4 quantized throughput** and optical/copper **NVLink domains** spanning 72+ GPUs as a single memory-coherent rack.\n\n- **Memory bottleneck:** HBM3E stack yields and thermal density remain the main constraint for 200B+ parameter context windows.\n- **Software moat:** CUDA + TensorRT-LLM kernel fusion still sets the latency floor for multi-node serving.",
+  },
+  {
+    sub: "tech-news",
+    authorUsername: "tony_technews",
+    title: "TSMC 2nm (N2) GAA Nanosheets Enter Pilot Production With Backside Power Delivery",
+    tags: ["tsmc", "semiconductors", "2nm", "foundry"],
+    content: "![TSMC 2nm Silicon Wafer](/covers/semiconductor-wafer.svg)\n\nFoundry engineering is transitioning from FinFET to **Gate-All-Around (GAA) nanosheet** transistors alongside backside power rails.\n\n- **10–15% higher clock** at iso-power, or **25–30% lower power** at iso-frequency compared to N3E.\n- Smartphone flagship SoCs and hyperscaler custom AI accelerators are already reserving initial N2 wafer starts.",
+  },
+  {
+    sub: "ai-ml",
+    authorUsername: "sara_ai",
+    title: "Open-Weight Mixture-of-Experts Models Close the Reasoning Gap at 1/4 Serving Cost",
+    tags: ["ai", "llm", "moe", "inference"],
+    content: "![Open-Weight LLM & Tool Agents](/covers/ai-agents-llm.svg)\n\nSparse **MoE architectures** activate only 15–20% of total weights per token, making frontier coding and tool-use workflows affordable on dual-GPU workstations.\n\n- Pairing **speculative decoding** with prefix KV-cache reuse slashes time-to-first-token by over 2.4x.\n- Hybrid BM25 + dense vector reranking remains essential to keep agentic tool retrieval grounded.",
+  },
+  {
+    sub: "tech-news",
+    authorUsername: "nina_silicon",
+    title: "ASML High-NA EUV (0.55 NA) Systems Redefine Sub-8nm Metal Pitch Patterning",
+    tags: ["asml", "euv", "semiconductors", "lithography"],
+    content: "![ASML High-NA EUV Lithography](/covers/euv-lithography.svg)\n\nHigh-NA EUV optics shrink single-exposure feature resolution dramatically, reducing complex multi-patterning masks on leading-edge logic and DRAM layers.\n\n- Single exposure eliminates tricky alignment overlays and cuts fab cycle time.\n- Supply chain readiness around pellicles and photoresists is now the top foundry focus.",
+  },
+  {
+    sub: "tech-news",
+    authorUsername: "tony_technews",
+    title: "Why HBM3E & Upcoming HBM4 Dictate Real-World AI Cluster Utilization",
+    tags: ["hbm4", "memory", "nvidia", "semiconductors"],
+    content: "![GPU HBM Bandwidth Architecture](/covers/nvidia-blackwell.svg)\n\nAutoregressive LLM token generation is **memory-bandwidth bound**, not compute bound. Upgrading HBM stacks from 8-high to 12-high and widening HBM4 interfaces to 2048-bit directly unlocks higher concurrency per GPU.\n\n- SK Hynix, Samsung, and Micron are racing custom base-die logic directly inside HBM4 packages.",
+  },
+  {
+    sub: "security-systems",
+    authorUsername: "nina_silicon",
+    title: "RISC-V & Custom ARM Cloud Silicon Challenge x86 Dominance in Hyperscale Fleets",
+    tags: ["riscv", "arm", "chips", "hardware"],
+    content: "![ARM vs RISC-V Chip Architecture](/covers/chip-architecture.svg)\n\nCustom cloud processors (Graviton, Cobalt, Axion) and open **RISC-V server cores** paired via **UCIe chiplet interconnects** let cloud providers tailor cache hierarchies and vector extensions to exact production workloads.",
+  },
+  {
+    sub: "devops-cloud",
+    authorUsername: "minh_devops",
+    title: "Inside Liquid-Cooled AI Data Centers: 100kW Racks & Direct-to-Chip Cooling",
+    tags: ["datacenter", "cooling", "ai-infra", "cloud"],
+    content: "![Liquid-Cooled AI Clusters](/covers/cloud-datacenter.svg)\n\nTraditional air cooling hits a hard physical wall past 40kW per rack. High-density GPU pods now standardize on **warm-water direct-to-chip cold plates**, cutting fan draw and pushing PUE below 1.12.",
+  },
+  {
+    sub: "security-systems",
+    authorUsername: "tuan_sec",
+    title: "Confidential AI Computing: Verifying GPU Enclaves via Hardware Attestation",
+    tags: ["security", "confidential-computing", "nvidia", "hardware"],
+    content: "![Hardware Security Enclave](/covers/hardware-security.svg)\n\nModern accelerators now isolate tenant weights and prompts inside hardware-encrypted memory regions, letting regulated teams prove model integrity cryptographically before streaming sensitive data.",
+  },
+  {
+    sub: "tech-news",
+    authorUsername: "tony_technews",
+    title: "CoWoS & Glass Substrates: The Advanced Packaging Race Behind Every AI Chip",
+    tags: ["cowos", "chiplets", "tsmc", "semiconductors"],
+    content: "![Advanced Chiplet Packaging](/covers/semiconductor-wafer.svg)\n\nPutting compute dies and 8–12 HBM stacks on a single massive interposer requires next-generation **CoWoS-L** and experimental **glass-core substrates** to prevent warpage at reticle-spanning sizes.",
+  },
+  {
+    sub: "ai-ml",
+    authorUsername: "tony_technews",
+    title: "Local AI NPU Acceleration vs Cloud APIs: Hybrid Routing Patterns for Dev Tools",
+    tags: ["npu", "edge-ai", "llm", "hardware"],
+    content: "![Edge NPU vs Cloud AI](/covers/ai-agents-llm.svg)\n\nUnified-memory laptops and desktop NPUs now run fast autocomplete & embedding models locally in <15ms while routing heavy multi-file reasoning selectively to cloud Frontier APIs.",
+  },
+  {
+    sub: "webdev",
+    authorUsername: "linh_frontend",
+    title: "WebGPU & WASM SIMD Bring Real-Time Vector Visualization Directly to the Browser",
+    tags: ["webgpu", "wasm", "frontend", "graphics"],
+    content: "![Web Platform Graphics](/covers/frontend-design-system.svg)\n\nWith **WebGPU** compute shaders hitting mainstream browsers, developer dashboards can crunch embeddings, 3D topologies, and code graphs at native 60fps without backend roundtrips.",
+  },
+  {
+    sub: "tech-news",
+    authorUsername: "nina_silicon",
+    title: "Silicon Photonics & Co-Packaged Optics Prepare to Replace Copper Rack Links",
+    tags: ["photonics", "networking", "ai-chips", "optics"],
+    content: "![Co-Packaged Optics Interconnect](/covers/euv-lithography.svg)\n\nAt 200G+ per lane, electrical copper traces burn massive wattages in signal retiming. **Co-packaged silicon photonics** routes laser pulses straight onto switch packages to connect multi-rack GPU clusters.",
+  },
+];

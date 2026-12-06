@@ -3,7 +3,7 @@ import { resolveFontCss, resolveSizePx } from './rich-text-serializer'
 
 export function sanitizeUrl(url = '') {
   const s = String(url).trim()
-  return /^(https?:\/\/|\/uploads\/)/i.test(s) ? s : 'about:blank'
+  return /^(https?:\/\/|\/uploads\/|\/covers\/)/i.test(s) ? s : 'about:blank'
 }
 
 export function parseMediaMeta(rawLabel = '') {

@@ -18,17 +18,17 @@ export function AdminBotsTab({
   const bots = botData?.bots || []
 
   const [enabled, setEnabled] = useState(true)
-  const [postIntervalHours, setPostIntervalHours] = useState(24)
-  const [engageIntervalMinutes, setEngageIntervalMinutes] = useState(30)
-  const [maxBotPosts, setMaxBotPosts] = useState(200)
+  const [postIntervalHours, setPostIntervalHours] = useState(2)
+  const [engageIntervalMinutes, setEngageIntervalMinutes] = useState(20)
+  const [maxBotPosts, setMaxBotPosts] = useState(500)
   const [busyMode, setBusyMode] = useState('')
 
   useEffect(() => {
     if (!config) return
     setEnabled(Boolean(config.enabled))
-    setPostIntervalHours(Number(config.postIntervalHours ?? 24))
-    setEngageIntervalMinutes(Number(config.engageIntervalMinutes ?? 30))
-    setMaxBotPosts(Number(config.maxBotPosts ?? 200))
+    setPostIntervalHours(Number(config.postIntervalHours ?? 2))
+    setEngageIntervalMinutes(Number(config.engageIntervalMinutes ?? 20))
+    setMaxBotPosts(Number(config.maxBotPosts ?? 500))
   }, [config])
 
   const handleSave = async (e) => {
@@ -37,9 +37,9 @@ export function AdminBotsTab({
     try {
       await onSaveConfig({
         enabled,
-        postIntervalHours: Math.max(1, Math.min(168, Number(postIntervalHours) || 24)),
-        engageIntervalMinutes: Math.max(5, Math.min(1440, Number(engageIntervalMinutes) || 30)),
-        maxBotPosts: Math.max(20, Math.min(2000, Number(maxBotPosts) || 200)),
+        postIntervalHours: Math.max(1, Math.min(168, Number(postIntervalHours) || 2)),
+        engageIntervalMinutes: Math.max(5, Math.min(1440, Number(engageIntervalMinutes) || 20)),
+        maxBotPosts: Math.max(20, Math.min(2000, Number(maxBotPosts) || 500)),
       })
     } finally {
       setBusyMode('')

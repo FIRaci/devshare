@@ -75,6 +75,22 @@ export const BOT_PERSONAS: BotPersonaSpec[] = [
     preferredCategories: ["general", "web", "backend", "ai", "cloud", "systems", "career", "languages"],
     upVoteWeight: 0.90,
   },
+  {
+    username: "nina_silicon",
+    email: "nina_silicon@bots.devshare.local",
+    bio: "Silicon & hardware analyst covering NVIDIA GPUs, TSMC 2nm nodes, HBM4 memory, and RISC-V chips.",
+    avatarColor: "#76B900",
+    preferredCategories: ["general", "ai", "systems", "cloud"],
+    upVoteWeight: 0.88,
+  },
+  {
+    username: "tony_technews",
+    email: "tony_technews@bots.devshare.local",
+    bio: "Tech & semiconductor news desk tracking ASML EUV, AI clusters, Big Tech hardware, and foundation models.",
+    avatarColor: "#0EA5E9",
+    preferredCategories: ["general", "ai", "backend", "web"],
+    upVoteWeight: 0.86,
+  },
 ];
 
 export const BOT_PERSONA_MAP = new Map<string, BotPersonaSpec>(
@@ -145,9 +161,9 @@ export async function ensureBotSchedulerConfig() {
       ? true
       : process.env.BOT_ENABLED.toLowerCase() !== "false";
 
-  const postIntervalHours = parseIntEnv("BOT_POST_INTERVAL_HOURS", 24, 1, 168);
-  const engageIntervalMinutes = parseIntEnv("BOT_ENGAGE_INTERVAL_MINUTES", 30, 5, 1440);
-  const maxBotPosts = parseIntEnv("BOT_MAX_POSTS", 200, 20, 2000);
+  const postIntervalHours = parseIntEnv("BOT_POST_INTERVAL_HOURS", 2, 1, 168);
+  const engageIntervalMinutes = parseIntEnv("BOT_ENGAGE_INTERVAL_MINUTES", 20, 5, 1440);
+  const maxBotPosts = parseIntEnv("BOT_MAX_POSTS", 500, 20, 2000);
 
   return db.botSchedulerConfig.upsert({
     where: { id: "default" },

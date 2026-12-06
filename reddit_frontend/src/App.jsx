@@ -17,6 +17,7 @@ import ActionModal from './action-modal'
 import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import AccountSettingsModal from './account-settings-modal'
+import RightNewsSidebar from './right-news-sidebar'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
 import { getCategoryLabel } from './community-categories'
@@ -339,6 +340,7 @@ export default function App() {
   const [pendingSubCount, setPendingSubCount] = useState(0)
   const [pendingAppsCount, setPendingAppsCount] = useState(0)
   const [selectedSubDetail, setSelectedSubDetail] = useState(null)
+  const [highlights, setHighlights] = useState({ hot: [], latest: [] })
 
   const deferredSearch = useDeferredValue(searchQuery)
 
@@ -403,12 +405,16 @@ export default function App() {
       const reqPromise = user
         ? fetch(`${API}/subreddits/my-join-requests`, { headers: { ...bearer() } })
         : Promise.resolve(null)
-      const [sr, favRes, reqRes] = await Promise.all([
+      const [sr, favRes, reqRes, hiRes] = await Promise.all([
         fetch(`${API}/subreddits`, { headers: { ...bearer() } }),
         favPromise,
         reqPromise,
+        fetch(`${API}/posts/highlights`, { headers: { ...bearer() } }),
         fetchPosts(false)
       ])
+      if (hiRes?.ok) {
+        setHighlights(await hiRes.json())
+      }
       if (sr.ok) {
         const sd = await sr.json()
         setSubreddits(sd)
@@ -1140,8 +1146,12 @@ export default function App() {
           )}
         </aside>
 
-        <main className="feed-area">
-          <AnimatePresence mode="wait">
+        {(() => {
+          const showRightNews = !profileUser && !isExploreView && !isTagsView && !isAdminView
+          return (
+            <main className={`feed-area ${showRightNews ? 'with-right-sidebar' : ''}`}>
+              <div className="feed-main-col">
+                <AnimatePresence mode="wait">
             {profileUser ? (
               <ProfilePage
                 key="profile"
@@ -1387,8 +1397,20 @@ export default function App() {
                 )}
               </motion.div>
             )}
-          </AnimatePresence>
-        </main>
+                </AnimatePresence>
+              </div>
+              {showRightNews && (
+                <RightNewsSidebar
+                  highlights={highlights}
+                  loading={loading && !highlights.latest?.length}
+                  activePostId={selectedPost?.id}
+                  onOpenPostById={navOpenPostById}
+                  onSelectSubreddit={navSubreddit}
+                />
+              )}
+            </main>
+          )
+        })()}
       </div>
 
       <AnimatePresence>

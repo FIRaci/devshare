@@ -12,7 +12,7 @@ export const DAILY_POST_POOL: DailyPostTemplate[] = [
     authorUsername: "linh_frontend",
     title: "Daily UI Note: Accessible Focus Rings Without Ugly Browser Defaults",
     tags: ["css", "accessibility", "frontend"],
-    content: "Use `:focus-visible` instead of stripping `outline: none` everywhere. Keyboard users keep clear navigation indicators while mouse clicks stay clean.\n\n```css\nbutton:focus-visible {\n  outline: 2px solid var(--primary);\n  outline-offset: 2px;\n}\n```",
+    content: "![Web Design System Tokens](/covers/frontend-design-system.svg)\n\nUse `:focus-visible` instead of stripping `outline: none` everywhere. Keyboard users keep clear navigation indicators while mouse clicks stay clean.\n\n```css\nbutton:focus-visible {\n  outline: 2px solid var(--primary);\n  outline-offset: 2px;\n}\n```",
   },
   {
     sub: "typescript",
@@ -33,21 +33,21 @@ export const DAILY_POST_POOL: DailyPostTemplate[] = [
     authorUsername: "sara_ai",
     title: "Evaluating Search Relevance: Why Top-50 Reranking Beats Raw Brute Force",
     tags: ["bm25", "bge-m3", "search", "ai"],
-    content: "Lexical retrieval filters out irrelevant noise in <2ms, while dense semantic embeddings reorder nuanced developer phrases (`error handling` vs `try catch fallback`) right to position #1.",
+    content: "![Hybrid Neural Search Reranking](/covers/ai-agents-llm.svg)\n\nLexical retrieval filters out irrelevant noise in <2ms, while dense semantic embeddings reorder nuanced developer phrases (`error handling` vs `try catch fallback`) right to position #1.",
   },
   {
     sub: "devops-cloud",
     authorUsername: "minh_devops",
     title: "Zero-Downtime Schema Changes: Expand & Contract in PostgreSQL",
     tags: ["postgresql", "deployment", "migrations"],
-    content: "Never drop or rename a live column in the same deploy as your code change. Add the new column first, dual-write or backfill, deploy readers, then clean up old columns later.",
+    content: "![Cloud Infrastructure Pipelines](/covers/cloud-datacenter.svg)\n\nNever drop or rename a live column in the same deploy as your code change. Add the new column first, dual-write or backfill, deploy readers, then clean up old columns later.",
   },
   {
     sub: "security-systems",
     authorUsername: "tuan_sec",
     title: "Security Digest: Why JWT Secrets Must Never Default to Static Strings",
     tags: ["security", "jwt", "auth"],
-    content: "Falling back to `'dev-secret'` in production lets attackers forge arbitrary admin tokens. Generate a strong secret via Render `generateValue: true` or `crypto.randomUUID()` fallback on boot.",
+    content: "![Cryptographic Hardware Security](/covers/hardware-security.svg)\n\nFalling back to `'dev-secret'` in production lets attackers forge arbitrary admin tokens. Generate a strong secret via Render `generateValue: true` or `crypto.randomUUID()` fallback on boot.",
   },
   {
     sub: "dev-career",

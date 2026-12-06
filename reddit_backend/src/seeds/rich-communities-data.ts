@@ -62,4 +62,11 @@ export const RICH_COMMUNITIES: SeedCommunitySpec[] = [
     tags: ["career", "system-design", "interview"],
     creatorUsername: "hoa_career",
   },
+  {
+    name: "tech-news",
+    description: "Breaking news in AI, NVIDIA GPUs, TSMC 2nm, ASML EUV, semiconductors, chips, and global tech",
+    category: "general",
+    tags: ["tech-news", "ai", "nvidia", "semiconductors", "chips"],
+    creatorUsername: "tony_technews",
+  },
 ];
