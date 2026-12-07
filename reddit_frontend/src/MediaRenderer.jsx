@@ -209,7 +209,7 @@ const MediaRenderer = React.memo(function MediaRenderer({ post, isFeed = false }
         const hostname = (() => { try { return new URL(att.url).hostname.replace('www.', '') } catch { return att.url } })()
 
         return (
-          <a key={i} href={att.url} target="_blank" rel="noreferrer" className={`link-preview-card${meta ? ` link-${platform}` : ''}`} onClick={e => e.stopPropagation()}>
+          <a key={i} href={att.url} target="_blank" rel="noreferrer" className={`link-preview-card${meta ? ` link-${detectedPlatform}` : ''}`} onClick={e => e.stopPropagation()}>
             {preview?.image && (
               <div className="link-card-img-wrap">
                 <img src={preview.image} alt="" />

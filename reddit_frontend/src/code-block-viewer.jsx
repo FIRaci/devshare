@@ -36,11 +36,12 @@ const CodeBlockViewer = React.memo(function CodeBlockViewer({ content, lang = ''
     )
   }, [normLang, content])
 
+  const lines = useMemo(() => (content || '').split('\n'), [content])
+
   if (isJupyter) {
     return <JupyterNotebookRenderer content={content} />
   }
 
-  const lines = useMemo(() => (content || '').split('\n'), [content])
   const langColor = LANG_COLORS[normLang] || 'var(--primary)'
   const displayLang = (lang || 'code').toUpperCase()
 

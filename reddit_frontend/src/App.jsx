@@ -191,6 +191,7 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
+  useEffect(() => { setPost(init) }, [init])
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
   const [comments,setComments]=useState([])
   const fetch2=useCallback(async()=>{try{const r=await fetch(`${API}/comments/post/${post.id}`);if(r.ok)setComments(await r.json())}catch{/* Ignored */}},[post.id])
@@ -552,9 +553,15 @@ export default function App() {
       const r = await fetch(`${API}/posts/${postId}`, { headers: { ...bearer() } })
       if (r.ok) {
         const d = await r.json()
-        if (d && !d.error) navPost(d)
+        if (d && !d.error) {
+          navPost(d)
+          return
+        }
       }
-    } catch { /* Ignored */ }
+      toast.error('Post not found or unavailable')
+    } catch {
+      toast.error('Failed to load post')
+    }
   }, [navPost])
 
   const navProfile = useCallback((username) => {
@@ -610,7 +617,9 @@ export default function App() {
         if (d && !d.error) {
           setSelectedPost(d)
           setSelectedSub(null)
+          setSelectedTag(null)
           setProfileUser(null)
+          setIsTagsView(false)
           setIsExploreView(false)
           setIsAdminView(false)
         }
@@ -622,7 +631,9 @@ export default function App() {
     if (uMatch) {
       setProfileUser(uMatch[1])
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
       return
@@ -630,8 +641,10 @@ export default function App() {
 
     if (path === '/' || !path) {
       setSelectedSub(null)
+      setSelectedTag(null)
       setSelectedPost(null)
       setProfileUser(null)
+      setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
     }
@@ -1022,7 +1035,7 @@ export default function App() {
                                 navSubreddit(n.subredditName)
                                 setShowNotifs(false)
                               } else if (n.postId) {
-                                fetch(`${API}/posts/${n.postId}`, { headers: { ...bearer() } }).then(r=>r.json()).then(p=>{if(p&&!p.error)navPost(p)}).catch(()=>{})
+                                navOpenPostById(n.postId)
                                 setShowNotifs(false)
                               } else if (n.subredditName) {
                                 navSubreddit(n.subredditName)
@@ -1154,10 +1167,10 @@ export default function App() {
                 <AnimatePresence mode="wait">
             {profileUser ? (
               <ProfilePage
-                key="profile"
+                key={profileUser}
                 username={profileUser}
                 onBack={navHome}
-                onPostClick={p=>{navPost(p)}}
+                onPostClick={p=>{navOpenPostById(p.id)}}
                 onUsernameChange={setProfileUser}
                 onProfileSaved={fetchAll}
               />
@@ -1194,7 +1207,7 @@ export default function App() {
                 onDataChanged={fetchAll}
               />
             ) : selectedPost ? (
-              <PostDetail key="detail" post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
+              <PostDetail key={selectedPost.id} post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
             ) : (
               <motion.div key="feed" initial={{opacity:0}} animate={{opacity:1}}>
                 <div className="feed-header">
