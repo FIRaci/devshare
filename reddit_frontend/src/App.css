@@ -2827,16 +2827,29 @@ a.discord-embed-title:hover { text-decoration: underline; }
 }
 .post-split-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
-  flex-shrink: 0;
+  align-items: stretch;
+  flex: 1;
+  min-height: 360px;
 }
 .post-split-col {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  height: 100%;
+}
+.post-split-editor-col .notebook-editor,
+.post-split-preview-col .post-preview-card,
+.post-split-preview-col > * {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.post-split-editor-col .notebook-cells-list,
+.post-split-editor-col .notebook-raw-textarea {
+  flex: 1;
 }
 .post-modal-stats-tag {
   font-weight: 600;
