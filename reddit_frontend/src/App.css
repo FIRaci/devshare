@@ -6310,3 +6310,65 @@ a.discord-embed-title:hover { text-decoration: underline; }
   align-items: center;
   gap: 4px;
 }
+
+.md-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.94em;
+}
+.c-reply-target {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+/* ── @mention pills & 2-tier reply target badge ────────────────────────────── */
+.md-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.94em;
+}
+.c-reply-to {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.c-reply-to:hover {
+  text-decoration: underline;
+}
+
+.md-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+.c-reply-to {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.c-reply-to:hover {
+  text-decoration: underline;
+}

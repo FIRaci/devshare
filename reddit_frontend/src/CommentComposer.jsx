@@ -123,7 +123,7 @@ export default function CommentComposer({
     setSubmitting(true)
     try {
       await onSubmit(content.trim() || ' ', cleanAttachments)
-      if (!initialContent) {
+      if (submitLabel !== 'Save') {
         setContent('')
         setAttachments([])
         setPreview(false)

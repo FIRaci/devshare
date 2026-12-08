@@ -83,8 +83,14 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
 
   const my=myVote(localVotes,user?.id),score=getScore(localVotes)
   const replyCount = comment.replies?.length ?? 0
+  const tierDepth = depth > 1 ? 2 : 1
+  const replyPingPrefix = comment.author?.username ? `@${comment.author.username} ` : ''
+  const showReplyBadge =
+    tierDepth === 2 &&
+    comment.replyToUsername &&
+    !String(comment.content || '').trim().toLowerCase().startsWith(`@${comment.replyToUsername.toLowerCase()}`)
   return (
-    <div className={`comment-item depth-${Math.min(depth,4)}`}>
+    <div className={`comment-item depth-${tierDepth}`}>
       <div className="comment-vote-bar">
         <button className={`c-vote up ${my==='UP'?'active-up':''}`} onClick={()=>handleVote('UP')}><ArrowBigUp size={13} fill={my==='UP'?'currentColor':'none'} strokeWidth={my==='UP'?2:1.5}/></button>
         <span className={`c-score ${score>0?'pos':score<0?'neg':''}`}>{score}</span>
@@ -99,6 +105,10 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
           >
             <UserAvatar user={comment.author} size={16} />u/{comment.author?.username}
           </span>
+          {showReplyBadge && (
+            <span className="c-reply-target">↳ @{comment.replyToUsername}</span>
+          )}
+          {showReplyToBadge && <span className="c-reply-to" onClick={() => onUserClick?.(comment.replyToUsername)}>↳ @{comment.replyToUsername}</span>}
           <span className="c-time">{timeAgo(comment.createdAt)}</span>
           <button
             type="button"
@@ -125,10 +135,17 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
             </div>
             <AnimatePresence>
               {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
-                <CommentComposer autoExpand onSubmit={submitReply} onCancel={()=>setShowReply(false)} placeholder="Your reply…" submitLabel="Reply" />
+                <CommentComposer
+                  autoExpand
+                  initialContent={replyPingPrefix}
+                  onSubmit={submitReply}
+                  onCancel={()=>setShowReply(false)}
+                  placeholder={`Reply to @${comment.author?.username || 'user'}…`}
+                  submitLabel="Reply"
+                />
               </motion.div>}
             </AnimatePresence>
-            {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={depth+1} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
+            {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={2} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
           </>
         )}
       </div>
@@ -1094,7 +1111,9 @@ export default function App() {
                                       : n.type === 'COMMENT_ON_POST'
                                   ? `${actorName} commented on your post`
                                   : n.type === 'REPLY_TO_COMMENT'
-                                    ? `${actorName} replied to your comment`
+                                    ? (n.message === 'MENTION'
+                                      ? `${actorName} tagged you in a comment`
+                                      : `${actorName} replied to your comment`)
                                     : n.type === 'POST_UPVOTED'
                                       ? `${actorName} upvoted "${n.message || 'your post'}"`
                                       : n.type === 'NEW_REPORT'

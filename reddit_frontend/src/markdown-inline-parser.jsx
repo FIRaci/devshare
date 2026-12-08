@@ -133,8 +133,16 @@ export function parseInlineTokens(text) {
         }
       }
     }
+    if (text[i] === '@' && (i === 0 || /[\s(]/.test(text[i - 1]))) {
+      const m = text.slice(i + 1).match(/^[a-zA-Z0-9_.-]{2,30}/)
+      if (m) {
+        tokens.push(<span key={i} className="md-mention">@{m[0]}</span>)
+        i += 1 + m[0].length
+        continue
+      }
+    }
     const start = i
-    while (i < text.length && !['*', '`', '[', '!', '~', '='].includes(text[i])) i++
+    while (i < text.length && !['*', '`', '[', '!', '~', '=', '@'].includes(text[i])) i++
     if (i === start) i++
     tokens.push(text.slice(start, i))
   }

@@ -30,22 +30,42 @@ commentRoutes.get(
     const post = await db.post.findUnique({ where: { id: postId } });
     if (!post) return res.status(404).json({ error: "Post not found" });
 
-    const comments = await db.comment.findMany({
-      where: { postId, parentId: null },
+    const allComments = await db.comment.findMany({
+      where: { postId },
       include: {
         author: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } },
         votes: { select: { type: true, userId: true } },
-        replies: {
-          include: {
-            author: { select: { id: true, username: true, avatarColor: true, avatarUrl: true } },
-            votes: { select: { type: true, userId: true } },
-          },
-          orderBy: { createdAt: "asc" },
-        },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: "asc" },
     });
-    return res.json(comments);
+
+    const byId = new Map<string, any>();
+    for (const c of allComments) {
+      byId.set(c.id, { ...c, replies: [] });
+    }
+
+    const roots: any[] = [];
+    for (const c of allComments) {
+      const node = byId.get(c.id);
+      if (!c.parentId || !byId.has(c.parentId)) {
+        roots.push(node);
+        continue;
+      }
+
+      const directParent = byId.get(c.parentId);
+      let topAncestor = directParent;
+      const visited = new Set<string>([c.id]);
+      while (topAncestor?.parentId && byId.has(topAncestor.parentId) && !visited.has(topAncestor.id)) {
+        visited.add(topAncestor.id);
+        topAncestor = byId.get(topAncestor.parentId);
+      }
+
+      node.replyToUsername = directParent?.author?.username || null;
+      topAncestor.replies.push(node);
+    }
+
+    roots.reverse();
+    return res.json(roots);
   })
 );
 
@@ -109,12 +129,15 @@ commentRoutes.post(
         },
       });
 
+      const notifiedUserIds = new Set<string>([userId]);
+
       if (body.parentId) {
         const parentComment = await db.comment.findUnique({
           where: { id: body.parentId },
           include: { author: { select: { notifyComments: true } } },
         });
-        if (parentComment && parentComment.authorId !== userId && parentComment.author.notifyComments) {
+        if (parentComment && !notifiedUserIds.has(parentComment.authorId) && parentComment.author.notifyComments) {
+          notifiedUserIds.add(parentComment.authorId);
           await db.notification.create({
             data: {
               type: "REPLY_TO_COMMENT",
@@ -125,12 +148,13 @@ commentRoutes.post(
             },
           });
         }
-      } else if (post.authorId !== userId) {
+      } else if (!notifiedUserIds.has(post.authorId)) {
         const postAuthor = await db.user.findUnique({
           where: { id: post.authorId },
           select: { notifyComments: true },
         });
         if (postAuthor?.notifyComments !== false) {
+          notifiedUserIds.add(post.authorId);
           await db.notification.create({
             data: {
               type: "COMMENT_ON_POST",
@@ -139,6 +163,34 @@ commentRoutes.post(
               postId: post.id,
               commentId: comment.id,
             },
+          });
+        }
+      }
+
+      // Send @mention notifications for any @username tagged in the comment
+      const mentionMatches = Array.from(
+        new Set(
+          Array.from(String(body.content || "").matchAll(/(?:^|[\s(])@([a-zA-Z0-9_.-]{2,30})/g), (m) => m[1])
+        )
+      );
+      if (mentionMatches.length > 0) {
+        const mentionedUsers = await db.user.findMany({
+          where: {
+            OR: mentionMatches.map((uname) => ({ username: { equals: uname, mode: "insensitive" } })),
+          },
+          select: { id: true, notifyComments: true },
+        });
+        const toNotify = mentionedUsers.filter((u) => !notifiedUserIds.has(u.id) && u.notifyComments !== false);
+        if (toNotify.length > 0) {
+          await db.notification.createMany({
+            data: toNotify.map((u) => ({
+              type: "REPLY_TO_COMMENT",
+              message: "MENTION",
+              userId: u.id,
+              actorId: userId,
+              postId: body.postId,
+              commentId: comment.id,
+            })),
           });
         }
       }
