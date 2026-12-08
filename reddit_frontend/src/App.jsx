@@ -106,9 +106,10 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
             <UserAvatar user={comment.author} size={16} />u/{comment.author?.username}
           </span>
           {showReplyBadge && (
-            <span className="c-reply-target">↳ @{comment.replyToUsername}</span>
+            <span className="c-reply-target clickable" onClick={() => onUserClick?.(comment.replyToUsername)}>
+              ↳ @{comment.replyToUsername}
+            </span>
           )}
-          {showReplyToBadge && <span className="c-reply-to" onClick={() => onUserClick?.(comment.replyToUsername)}>↳ @{comment.replyToUsername}</span>}
           <span className="c-time">{timeAgo(comment.createdAt)}</span>
           <button
             type="button"
