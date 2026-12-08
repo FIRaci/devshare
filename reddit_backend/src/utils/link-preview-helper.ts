@@ -146,13 +146,16 @@ export async function fetchLinkPreview(url: string) {
 
   if (platform?.id === 'youtube' && videoId) {
     const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    const oembed = await fetchOEmbed(url, `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`);
+    let oembed = await fetchOEmbed(url, `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`);
+    if (!oembed?.title) {
+      oembed = await fetchOEmbed(url, `https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`);
+    }
     result = {
       url,
       platform: 'youtube',
       videoId,
       title: decodeHtmlEntities(oembed?.title || 'YouTube Video'),
-      description: decodeHtmlEntities(oembed?.author_name ? `Channel: ${oembed.author_name}` : 'Watch on YouTube'),
+      description: decodeHtmlEntities(oembed?.author_name ? `Channel: ${oembed.author_name}` : ''),
       image: oembed?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
       authorName: oembed?.author_name ? decodeHtmlEntities(oembed.author_name) : undefined,
       siteName: 'YouTube',

@@ -76,11 +76,39 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
     if (initialPreview || previewCache.has(url) || isDirectImgExt || isDirectVidExt) return
 
     let active = true
-    fetchPreviewCached(url).then((data) => {
+    fetchPreviewCached(url).then(async (data) => {
+      if (!active) return
+      if (data && (!ytId || (data.title && data.title !== 'YouTube Video'))) {
+        setFetchedPreview(data)
+        return
+      }
+      if (ytId) {
+        try {
+          const r = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${ytId}`)}`)
+          if (r.ok) {
+            const ne = await r.json()
+            if (active && ne?.title) {
+              const enriched = {
+                ...(data || {}),
+                url,
+                platform: 'youtube',
+                videoId: ytId,
+                title: ne.title,
+                authorName: ne.author_name || data?.authorName,
+                image: ne.thumbnail_url || data?.image || `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+                siteName: 'YouTube',
+              }
+              previewCache.set(url, enriched)
+              setFetchedPreview(enriched)
+              return
+            }
+          }
+        } catch { /* Ignored */ }
+      }
       if (active && data) setFetchedPreview(data)
     })
     return () => { active = false }
-  }, [url, initialPreview, isDirectImgExt, isDirectVidExt])
+  }, [url, initialPreview, isDirectImgExt, isDirectVidExt, ytId])
 
   if (!url) return null
 
