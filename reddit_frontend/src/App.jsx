@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check, Info } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -18,6 +18,7 @@ import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import AccountSettingsModal from './account-settings-modal'
 import RightNewsSidebar from './right-news-sidebar'
+import AboutPoliciesPage from './about-policies-page'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
 import { getCategoryLabel } from './community-categories'
@@ -347,6 +348,7 @@ export default function App() {
   const [isTagsView, setIsTagsView] = useState(false)
   const [isExploreView, setIsExploreView] = useState(false)
   const [isAdminView, setIsAdminView] = useState(false)
+  const [isAboutView, setIsAboutView] = useState(false)
   const [feedLoading, setFeedLoading] = useState(false)
   const [sortBy,setSortBy]=useState(() => user?.defaultFeedSort || 'new')
   const [sortDesc,setSortDesc]=useState(true)
@@ -490,6 +492,20 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
+    })
+  }, [navigateTo])
+
+  const navAbout = useCallback(() => {
+    navigateTo('/about', () => {
+      setSelectedSub(null)
+      setSelectedTag(null)
+      setSelectedPost(null)
+      setProfileUser(null)
+      setIsTagsView(false)
+      setIsExploreView(false)
+      setIsAdminView(false)
+      setIsAboutView(true)
     })
   }, [navigateTo])
 
@@ -502,6 +518,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(true)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -514,6 +531,7 @@ export default function App() {
       setIsTagsView(true)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -526,6 +544,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -538,6 +557,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(true)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -550,6 +570,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -566,6 +587,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -594,6 +616,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     })
   }, [navigateTo])
 
@@ -602,8 +625,13 @@ export default function App() {
     const path = window.location.pathname
     const hash = window.location.hash
 
+    if (path === '/about' || hash === '#/about') {
+      setIsAboutView(true); setIsAdminView(false); setIsExploreView(false); setIsTagsView(false)
+      setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
+      return
+    }
     if (path === '/admin' || hash === '#/admin') {
-      setIsAdminView(true); setIsExploreView(false); setIsTagsView(false)
+      setIsAdminView(true); setIsAboutView(false); setIsExploreView(false); setIsTagsView(false)
       setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
@@ -1133,9 +1161,10 @@ export default function App() {
           {!leftCollapsed && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
-              <button className={`side-link ${!selectedSub && !selectedTag && !profileUser && !isExploreView && !isTagsView && !isAdminView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
+              <button className={`side-link ${!selectedSub && !selectedTag && !profileUser && !isExploreView && !isTagsView && !isAdminView && !isAboutView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
               <button className={`side-link ${isExploreView ? 'active' : ''}`} onClick={navExplore}><Compass size={16}/> Explore</button>
               <button className={`side-link ${isTagsView || selectedTag ? 'active' : ''}`} onClick={navTags}><Hash size={16}/> Tags</button>
+              <button className={`side-link ${isAboutView ? 'active' : ''}`} onClick={navAbout}><Info size={16}/> About &amp; Policies</button>
               {user?.role === 'ADMIN' && (
                 <button className={`side-link ${isAdminView ? 'active' : ''}`} onClick={navAdmin}><Shield size={16}/> Admin Panel</button>
               )}
@@ -1181,7 +1210,7 @@ export default function App() {
         </aside>
 
         {(() => {
-          const showRightNews = !profileUser && !isExploreView && !isTagsView && !isAdminView
+          const showRightNews = !profileUser && !isExploreView && !isTagsView && !isAdminView && !isAboutView
           return (
             <main className={`feed-area ${showRightNews ? 'with-right-sidebar' : ''}`}>
               <div className="feed-main-col">
@@ -1216,6 +1245,12 @@ export default function App() {
               <TagsDirectoryPage
                 key="tags-dir"
                 onSelectTag={navTag}
+              />
+            ) : isAboutView ? (
+              <AboutPoliciesPage
+                key="about"
+                onBack={navHome}
+                onExplore={navExplore}
               />
             ) : isAdminView ? (
               <AdminDashboard
