@@ -107,6 +107,51 @@ const CreatePostModal = React.memo(function CreatePostModal({
   const currentSub = lockedSubreddit || availableSubreddits.find(s => s.id === newPost.subredditId)
   const canRenderForm = Boolean(lockedSubreddit) || availableSubreddits.length > 0
 
+  const renderMetaFields = () => (
+    <>
+      <PostMetaSelectors
+        availableSubreddits={availableSubreddits}
+        subredditId={newPost.subredditId}
+        onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
+        currentSub={currentSub}
+        lockedSubreddit={!isEdit ? lockedSubreddit : null}
+        hasError={missingFields.includes('community')}
+      />
+
+      {!isEdit && currentSub?.requirePostApproval && !(
+        user?.role === 'ADMIN' ||
+        currentSub.creator?.id === user?.id ||
+        currentSub.creatorId === user?.id ||
+        currentSub.moderators?.some(m => m.id === user?.id)
+      ) && (
+        <div className="post-approval-notice">
+          Moderators in d/{currentSub.name} review new posts before they appear in the public feed.
+        </div>
+      )}
+
+      <div className="blog-title-group">
+        <input
+          type="text"
+          className={`blog-title-input ${missingFields.includes('title') ? 'input-error' : ''}`}
+          placeholder="Title of your article... *"
+          value={newPost.title}
+          onChange={e => setNewPost(p => ({ ...p, title: e.target.value }))}
+          required
+          maxLength={300}
+        />
+        <span className="blog-title-counter">{newPost.title.length}/300</span>
+      </div>
+
+      <PostTagInput
+        tags={newPost.tags}
+        onChange={tags => setNewPost(p => ({ ...p, tags }))}
+        suggestions={tagSuggestions}
+        label="Article Tags (optional)"
+        placeholder="Add up to 6 tags (e.g. react, backend)..."
+      />
+    </>
+  )
+
   const renderEditorWorkspace = () => (
     <>
       <NotebookEditor
@@ -156,7 +201,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
           <PostModalCommunityPrompt onClose={handleRequestClose} onExploreRedirect={onExploreRedirect} />
         ) : (
           <form onSubmit={submit} className="modal-post-form">
-            <div className="modal-body modal-scroll-area">
+            <div className={`modal-body modal-scroll-area ${viewMode === 'split' ? 'is-split-mode' : ''}`}>
               {restoredDraftAt && (
                 <div className="draft-restored-banner">
                   <span className="draft-restored-info">
@@ -173,50 +218,12 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 </div>
               )}
 
-              <PostMetaSelectors
-                availableSubreddits={availableSubreddits}
-                subredditId={newPost.subredditId}
-                onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
-                currentSub={currentSub}
-                lockedSubreddit={!isEdit ? lockedSubreddit : null}
-                hasError={missingFields.includes('community')}
-              />
-
-              {!isEdit && currentSub?.requirePostApproval && !(
-                user?.role === 'ADMIN' ||
-                currentSub.creator?.id === user?.id ||
-                currentSub.creatorId === user?.id ||
-                currentSub.moderators?.some(m => m.id === user?.id)
-              ) && (
-                <div className="post-approval-notice">
-                  Moderators in d/{currentSub.name} review new posts before they appear in the public feed.
-                </div>
-              )}
-
-              <div className="blog-title-group">
-                <input
-                  type="text"
-                  className={`blog-title-input ${missingFields.includes('title') ? 'input-error' : ''}`}
-                  placeholder="Title of your article... *"
-                  value={newPost.title}
-                  onChange={e => setNewPost(p => ({ ...p, title: e.target.value }))}
-                  required
-                  maxLength={300}
-                />
-                <span className="blog-title-counter">{newPost.title.length}/300</span>
-              </div>
-
-              <PostTagInput
-                tags={newPost.tags}
-                onChange={tags => setNewPost(p => ({ ...p, tags }))}
-                suggestions={tagSuggestions}
-                label="Article Tags (optional)"
-                placeholder="Add up to 6 tags (e.g. react, backend)..."
-              />
-
               {viewMode === 'split' ? (
-                <div className="post-split-layout">
-                  <div className="post-split-col post-split-editor-col">{renderEditorWorkspace()}</div>
+                <div className="post-split-layout full-split">
+                  <div className="post-split-col post-split-editor-col">
+                    {renderMetaFields()}
+                    {renderEditorWorkspace()}
+                  </div>
                   <div className="post-split-col post-split-preview-col">
                     <PostPreviewCard
                       title={newPost.title}
@@ -238,7 +245,10 @@ const CreatePostModal = React.memo(function CreatePostModal({
                   attachments={attachments}
                 />
               ) : (
-                renderEditorWorkspace()
+                <>
+                  {renderMetaFields()}
+                  {renderEditorWorkspace()}
+                </>
               )}
             </div>
 
