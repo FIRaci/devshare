@@ -556,6 +556,7 @@ export default function App() {
       setIsAdminView(false)
       setIsAboutView(false)
     })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [navigateTo])
 
   const navAbout = useCallback(() => {
