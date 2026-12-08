@@ -7,7 +7,8 @@ export function PostMetaSelectors({
   subredditId = '',
   onSubredditChange,
   currentSub,
-  lockedSubreddit = null
+  lockedSubreddit = null,
+  hasError = false
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -62,7 +63,7 @@ export function PostMetaSelectors({
         <div className="community-dropdown-wrap">
           <button
             type="button"
-            className={`community-dropdown-trigger ${open ? 'open' : ''} ${currentSub ? 'selected' : ''}`}
+            className={`community-dropdown-trigger ${open ? 'open' : ''} ${currentSub ? 'selected' : ''} ${hasError ? 'input-error' : ''}`}
             onClick={() => {
               setOpen((o) => !o)
               if (open) setQuery('')

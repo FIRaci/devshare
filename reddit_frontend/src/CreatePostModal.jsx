@@ -44,6 +44,8 @@ const CreatePostModal = React.memo(function CreatePostModal({
     saveDraftNow,
     discardDraft,
     submitting,
+    missingFields,
+    formError,
     wordCount,
     readTimeMin,
     uploadFile,
@@ -177,6 +179,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
                 onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
                 currentSub={currentSub}
                 lockedSubreddit={!isEdit ? lockedSubreddit : null}
+                hasError={missingFields.includes('community')}
               />
 
               {!isEdit && currentSub?.requirePostApproval && !(
@@ -193,7 +196,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
               <div className="blog-title-group">
                 <input
                   type="text"
-                  className="blog-title-input"
+                  className={`blog-title-input ${missingFields.includes('title') ? 'input-error' : ''}`}
                   placeholder="Title of your article... *"
                   value={newPost.title}
                   onChange={e => setNewPost(p => ({ ...p, title: e.target.value }))}
@@ -246,7 +249,7 @@ const CreatePostModal = React.memo(function CreatePostModal({
               isDirty={isDirty}
               lastSavedAt={lastSavedAt}
               submitting={submitting}
-              disabled={!newPost.title.trim() || !(lockedSubreddit?.id || newPost.subredditId)}
+              formError={formError}
               onClose={handleRequestClose}
             />
           </form>

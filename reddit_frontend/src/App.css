@@ -6171,3 +6171,25 @@ a.discord-embed-title:hover { text-decoration: underline; }
   font-size: 13.5px;
   line-height: 1.6;
 }
+
+.modal-footer-wrap {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.post-modal-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: rgba(239, 68, 68, 0.1);
+  border-top: 1px solid rgba(239, 68, 68, 0.28);
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 700;
+}
+.blog-title-input.input-error,
+.community-dropdown-trigger.input-error {
+  border-color: var(--red) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16) !important;
+}

@@ -68,6 +68,8 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
   const [newPost, setNewPost] = useState(() => initialHydration.post)
   const [attachments, setAttachments] = useState(() => initialHydration.attachments)
   const [attachmentsTouched, setAttachmentsTouched] = useState(false)
+  const [missingFields, setMissingFields] = useState([])
+  const [formError, setFormError] = useState('')
   const [restoredDraftAt, setRestoredDraftAt] = useState(() => initialHydration.restoredAt)
   const [lastSavedAt, setLastSavedAt] = useState(() => initialHydration.restoredAt)
   const [submitting, setSubmitting] = useState(false)
@@ -158,10 +160,35 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
 
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 200))
 
+  useEffect(() => {
+    const targetSubId = lockedSubId || newPost.subredditId
+    setMissingFields((prev) => {
+      if (!prev.length) return prev
+      const next = prev.filter((k) => (k === 'community' ? !targetSubId : k === 'title' ? !newPost.title.trim() : true))
+      if (next.length === 0) setFormError('')
+      return next
+    })
+  }, [lockedSubId, newPost.subredditId, newPost.title])
+
   const submit = async (e) => {
     e.preventDefault()
     const targetSubId = lockedSubId || newPost.subredditId
-    if (!newPost.title.trim() || !targetSubId) return
+    const missing = []
+    if (!targetSubId) missing.push({ key: 'community', label: 'Community (Publishing to)' })
+    if (!newPost.title.trim()) missing.push({ key: 'title', label: 'Article Title' })
+
+    if (missing.length > 0) {
+      const msg = `Missing required fields: ${missing.map((m) => m.label).join(', ')}`
+      setMissingFields(missing.map((m) => m.key))
+      setFormError(msg)
+      toast.error(msg)
+      if (missing.some((m) => m.key === 'title')) {
+        document.querySelector('.blog-title-input')?.focus()
+      }
+      return
+    }
+    setMissingFields([])
+    setFormError('')
     setSubmitting(true)
     const tId = toast.loading(isEdit ? 'Saving changes...' : 'Publishing article...')
     try {
@@ -183,7 +210,9 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
       })
       const d = await res.json()
       if (!res.ok) {
-        toast.error(d.error || 'Failed', { id: tId })
+        const errMsg = d.error || 'Failed to publish article'
+        setFormError(errMsg)
+        toast.error(errMsg, { id: tId })
         return
       }
       clearArticleDraft(draftKey)
@@ -214,6 +243,8 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
     saveDraftNow,
     discardDraft,
     submitting,
+    missingFields,
+    formError,
     wordCount,
     readTimeMin,
     uploadFile,
