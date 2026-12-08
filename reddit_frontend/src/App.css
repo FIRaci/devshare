@@ -2394,7 +2394,7 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
   letter-spacing: 0.5px;
 }
 .blog-community-select {
-  background: var(--surface-1) !important;
+  background: var(--surface) !important;
   border: 1px solid var(--border) !important;
   border-radius: 6px !important;
   padding: 5px 10px !important;
@@ -2404,7 +2404,172 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
   width: auto !important;
   cursor: pointer;
 }
+.community-dropdown-wrap {
+  position: relative;
+  min-width: 225px;
+  max-width: 320px;
+}
+.community-dropdown-trigger {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.community-dropdown-trigger:hover {
+  border-color: var(--primary);
+}
+.community-dropdown-trigger.open {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.community-trigger-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.community-trigger-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.community-trigger-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.community-mini-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.community-lock-icon {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.community-chevron {
+  color: var(--text-2);
+  flex-shrink: 0;
+  transition: transform .18s ease;
+}
+.community-chevron.rotated {
+  transform: rotate(180deg);
+  color: var(--primary);
+}
+.community-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 260px;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  z-index: 260;
+}
+.community-dropdown-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  margin-bottom: 5px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.community-dropdown-search input {
+  width: 100%;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 12.5px !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+}
+.community-dropdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.community-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text);
+  transition: background .13s ease, color .13s ease;
+}
+.community-dropdown-item:hover {
+  background: var(--surface-2);
+}
+.community-dropdown-item.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.community-item-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.community-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.community-item-meta {
+  font-size: 11px;
+  color: var(--text-2);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.community-item-check {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.community-dropdown-empty {
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-2);
+}
 .blog-community-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 800;
   color: var(--primary);
