@@ -11,13 +11,23 @@ const MAX_FEED_BODY_HEIGHT = 440
 export const FeedPostContent = React.memo(function FeedPostContent({ content, onReadMore }) {
   const wrapRef = useRef(null)
   const [isOverflowing, setIsOverflowing] = useState(false)
+  const [maxHeightPx, setMaxHeightPx] = useState(MAX_FEED_BODY_HEIGHT)
 
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return undefined
 
     const checkHeight = () => {
-      setIsOverflowing(el.scrollHeight > MAX_FEED_BODY_HEIGHT + 16)
+      const firstMedia = el.querySelector(
+        '.discord-embed-card.platform-youtube, .discord-direct-video-wrap, .md-video-figure, .discord-direct-image-link, .md-media-figure'
+      )
+      let cap = MAX_FEED_BODY_HEIGHT
+      if (firstMedia) {
+        const mediaBottom = firstMedia.offsetTop + firstMedia.offsetHeight + 12
+        if (mediaBottom > cap) cap = mediaBottom
+      }
+      setMaxHeightPx(cap)
+      setIsOverflowing(el.scrollHeight > cap + 16)
     }
 
     checkHeight()
@@ -36,6 +46,7 @@ export const FeedPostContent = React.memo(function FeedPostContent({ content, on
       <div
         ref={wrapRef}
         className={`feed-post-content ${isOverflowing ? 'is-clipped' : ''}`}
+        style={isOverflowing ? { maxHeight: `${maxHeightPx}px` } : undefined}
       >
         <MarkdownRenderer content={content} />
       </div>

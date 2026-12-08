@@ -128,7 +128,7 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
   if (ytId) {
     const thumbUrl = preview?.image || `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`
     const displayTitle = preview?.title || title || 'YouTube Video'
-    const channelLabel = preview?.authorName || preview?.description || getHostname(url)
+    const channelLabel = preview?.authorName || ''
 
     return (
       <div
