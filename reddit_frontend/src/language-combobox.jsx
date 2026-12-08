@@ -96,7 +96,8 @@ export const LanguageCombobox = React.memo(function LanguageCombobox({
                 key={cat.id}
                 type="button"
                 className={`lang-category-pill ${activeCategory === cat.id ? 'active' : ''}`}
-                onClick={() => setActiveCategory(cat.id)}
+                aria-pressed={activeCategory === cat.id}
+                onClick={() => setActiveCategory(prev => (prev === cat.id && cat.id !== 'all' ? 'all' : cat.id))}
               >
                 {cat.label}
               </button>

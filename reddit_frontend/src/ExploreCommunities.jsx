@@ -139,7 +139,8 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                     type="button"
                     tabIndex={dupIdx === 1 ? -1 : undefined}
                     className={`explore-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
-                    onClick={() => setSelectedCategory(cat.id)}
+                    aria-pressed={selectedCategory === cat.id}
+                    onClick={() => setSelectedCategory((prev) => (prev === cat.id && cat.id !== 'all' ? 'all' : cat.id))}
                   >
                     {cat.label}
                     {filterCounts[cat.id] > 0 && (
