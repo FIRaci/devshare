@@ -1339,8 +1339,8 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
 .md-media-figure.align-right { align-items: flex-end; text-align: right; }
 .md-media-figure .md-inline-img { margin: 0; }
 .md-media-caption { font-size: 12px; color: var(--text-2); margin-top: 6px; font-style: italic; }
-.md-inline-video { width: 100%; max-width: 720px; max-height: 460px; border-radius: 10px; background: #000; display: block; }
-.md-inline-video-iframe { width: 100%; max-width: 720px; aspect-ratio: 16 / 9; border: none; border-radius: 10px; display: block; }
+.md-inline-video { width: 100%; max-width: 100%; max-height: 560px; border-radius: 10px; background: #000; display: block; }
+.md-inline-video-iframe { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border: none; border-radius: 10px; display: block; }
 .md-inline-link-card {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 14px; margin: 12px 0; border-radius: 10px;
@@ -5737,7 +5737,8 @@ a.discord-embed-title:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 540px;
+  width: 100%;
+  max-width: 100%;
   margin: 10px 0;
   padding: 12px 14px;
   background: var(--surface-2);
@@ -5905,14 +5906,15 @@ a.discord-embed-title:hover { text-decoration: underline; }
 }
 .discord-direct-video-wrap {
   margin: 8px 0;
-  max-width: 540px;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .discord-direct-video {
   width: 100%;
-  max-height: 380px;
+  max-height: 560px;
   border-radius: 10px;
   background: #000;
 }
