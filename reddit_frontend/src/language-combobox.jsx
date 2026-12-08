@@ -89,19 +89,26 @@ export const LanguageCombobox = React.memo(function LanguageCombobox({
             )}
           </div>
 
-          {/* Category Filter Pills */}
-          <div className="lang-combobox-categories">
-            {LANGUAGE_CATEGORIES.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`lang-category-pill ${activeCategory === cat.id ? 'active' : ''}`}
-                aria-pressed={activeCategory === cat.id}
-                onClick={() => setActiveCategory(prev => (prev === cat.id && cat.id !== 'all' ? 'all' : cat.id))}
-              >
-                {cat.label}
-              </button>
-            ))}
+          {/* Category Filter Pills (Auto-scrolling Marquee) */}
+          <div className="lang-combobox-categories lang-categories-marquee" aria-label="Language categories">
+            <div className="lang-marquee-track">
+              {[0, 1].map((dupIdx) => (
+                <div key={dupIdx} className="lang-marquee-group" aria-hidden={dupIdx === 1}>
+                  {LANGUAGE_CATEGORIES.map(cat => (
+                    <button
+                      key={`${dupIdx}-${cat.id}`}
+                      type="button"
+                      tabIndex={dupIdx === 1 ? -1 : undefined}
+                      className={`lang-category-pill ${activeCategory === cat.id ? 'active' : ''}`}
+                      aria-pressed={activeCategory === cat.id}
+                      onClick={() => setActiveCategory(prev => (prev === cat.id && cat.id !== 'all' ? 'all' : cat.id))}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Languages List */}

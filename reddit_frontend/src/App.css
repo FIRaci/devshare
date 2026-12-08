@@ -3292,16 +3292,35 @@ a.discord-embed-title:hover { text-decoration: underline; }
 }
 
 .lang-combobox-categories {
-  display: flex;
-  gap: 4px;
-  padding: 6px 8px;
-  overflow-x: auto;
+  padding: 7px 0;
+  overflow: hidden;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
-.lang-combobox-categories::-webkit-scrollbar {
-  display: none;
+.lang-marquee-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  animation: exploreMarqueeScroll 22s linear infinite;
+  will-change: transform;
+}
+.lang-combobox-categories:hover .lang-marquee-track,
+.lang-combobox-categories:focus-within .lang-marquee-track {
+  animation-play-state: paused;
+}
+.lang-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 5px;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lang-combobox-categories { overflow-x: auto; mask-image: none; -webkit-mask-image: none; scrollbar-width: none; }
+  .lang-combobox-categories::-webkit-scrollbar { display: none; }
+  .lang-marquee-track { animation: none; }
 }
 
 .lang-category-pill {
