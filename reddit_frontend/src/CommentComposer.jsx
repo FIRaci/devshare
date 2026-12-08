@@ -6,6 +6,7 @@ import MediaRenderer from './MediaRenderer'
 import CodeInsertModal from './code-insert-modal'
 import { RichTextCellEditor } from './rich-text-cell-editor'
 import { CommentFormatToolbar } from './comment-format-toolbar'
+import { compressImageIfNeeded } from './image-compress-helper'
 import { getToken } from './api'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -18,15 +19,17 @@ export default function CommentComposer({
   initialContent = '',
   initialAttachments = [],
   submitLabel = 'Comment',
-  submitting: externalSubmitting
+  submitting: externalSubmitting,
+  autoExpand = false
 }) {
   const [content, setContent] = useState(initialContent)
   const [attachments, setAttachments] = useState(initialAttachments)
   const [preview, setPreview] = useState(false)
-  const [expanded, setExpanded] = useState(Boolean(initialContent || initialAttachments.length))
+  const [expanded, setExpanded] = useState(Boolean(autoExpand || onCancel || initialContent || initialAttachments.length))
   const [showLinkInput, setShowLinkInput] = useState(false)
   const [linkInput, setLinkInput] = useState('')
-  const [uploadingIdx, setUploadingIdx] = useState(-1)
+  const [uploadingCount, setUploadingCount] = useState(0)
+  const [isDragging, setIsDragging] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [showCodeModal, setShowCodeModal] = useState(false)
   const [formatState, setFormatState] = useState({})
@@ -38,28 +41,59 @@ export default function CommentComposer({
   const composerRef = useRef(null)
   const isSubmitting = externalSubmitting ?? submitting
 
-  const uploadFile = async (file, type) => {
+  const uploadFile = async (rawFile, type) => {
+    const fileToUpload = type === 'IMAGE' ? await compressImageIfNeeded(rawFile) : rawFile
     const fd = new FormData()
-    fd.append('file', file)
-    const tId = toast.loading('Uploading...')
-    try {
-      const r = await fetch(`${API}/upload`, { method: 'POST', headers: bearer(), body: fd })
-      const d = await r.json()
-      if (!r.ok) throw new Error()
-      toast.success('Uploaded!', { id: tId })
-      return { type, url: d.url, name: file.name, size: file.size }
-    } catch {
-      toast.error('Upload failed', { id: tId })
-      return null
+    fd.append('file', fileToUpload)
+    const r = await fetch(`${API}/upload`, { method: 'POST', headers: bearer(), body: fd })
+    const d = await r.json()
+    if (!r.ok) throw new Error(d.error || 'Upload failed')
+    return { type, url: d.url, name: fileToUpload.name, size: fileToUpload.size }
+  }
+
+  const handleFiles = async (fileList, forcedType = null) => {
+    const files = Array.from(fileList || [])
+    if (!files.length) return
+    setUploadingCount(c => c + files.length)
+
+    await Promise.all(
+      files.map(async (file) => {
+        const type = forcedType || (file.type?.startsWith('image/') ? 'IMAGE' : file.type?.startsWith('video/') ? 'VIDEO' : 'FILE')
+        const tempId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+        const localUrl = (type === 'IMAGE' || type === 'VIDEO') ? URL.createObjectURL(file) : ''
+
+        setAttachments(prev => [...prev, { tempId, type, url: localUrl, name: file.name, size: file.size, uploading: true }])
+        try {
+          const uploaded = await uploadFile(file, type)
+          setAttachments(prev => prev.map(a => (a.tempId === tempId ? uploaded : a)))
+        } catch {
+          setAttachments(prev => prev.filter(a => a.tempId !== tempId))
+          toast.error(`Failed to upload ${file.name}`)
+        } finally {
+          if (localUrl) URL.revokeObjectURL(localUrl)
+          setUploadingCount(c => Math.max(0, c - 1))
+        }
+      })
+    )
+  }
+
+  const handlePaste = (e) => {
+    const items = Array.from(e.clipboardData?.items || [])
+    const mediaFiles = items
+      .filter(item => item.kind === 'file' && (item.type.startsWith('image/') || item.type.startsWith('video/')))
+      .map(item => item.getAsFile())
+      .filter(Boolean)
+    if (mediaFiles.length > 0) {
+      e.preventDefault()
+      handleFiles(mediaFiles)
     }
   }
 
-  const handleFiles = async (files, type) => {
-    for (const file of Array.from(files)) {
-      setUploadingIdx(attachments.length)
-      const att = await uploadFile(file, type)
-      if (att) setAttachments(prev => [...prev, att])
-      setUploadingIdx(-1)
+  const handleDrop = (e) => {
+    e.preventDefault()
+    setIsDragging(false)
+    if (e.dataTransfer?.files?.length) {
+      handleFiles(e.dataTransfer.files)
     }
   }
 
@@ -80,15 +114,20 @@ export default function CommentComposer({
   }
 
   const handleSubmit = async () => {
-    if (!content.trim() && !attachments.length) return
+    if (uploadingCount > 0) {
+      toast('Please wait for media upload to finish')
+      return
+    }
+    const cleanAttachments = attachments.filter(a => !a.uploading && a.url)
+    if (!content.trim() && !cleanAttachments.length) return
     setSubmitting(true)
     try {
-      await onSubmit(content.trim() || ' ', attachments)
+      await onSubmit(content.trim() || ' ', cleanAttachments)
       if (!initialContent) {
         setContent('')
         setAttachments([])
         setPreview(false)
-        setExpanded(false)
+        if (!autoExpand && !onCancel) setExpanded(false)
       }
     } catch {
       toast.error('Failed to submit')
@@ -130,7 +169,15 @@ export default function CommentComposer({
   }
 
   return (
-    <div className="comment-composer expanded" ref={composerRef} onKeyDownCapture={handleKeyDownCapture}>
+    <div
+      className={`comment-composer expanded ${isDragging ? 'is-dragging' : ''}`}
+      ref={composerRef}
+      onKeyDownCapture={handleKeyDownCapture}
+      onPaste={handlePaste}
+      onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={handleDrop}
+    >
       <CommentFormatToolbar
         formatState={formatState}
         preview={preview}
@@ -165,13 +212,13 @@ export default function CommentComposer({
       {attachments.length > 0 && !preview && (
         <div className="comment-attachments">
           {attachments.map((att, i) => (
-            <div key={i} className="comment-att-chip">
-              {(att.type === 'IMAGE' || /\.(gif|jpe?g|png|webp|svg)(\?|$)/i.test(att.url || '')) && <img src={att.url} alt="" className="comment-att-thumb" />}
-              {att.type === 'VIDEO' && <video src={att.url} className="comment-att-thumb" muted />}
+            <div key={att.tempId || i} className={`comment-att-chip ${att.uploading ? 'is-uploading' : ''}`}>
+              {(att.type === 'IMAGE' || /\.(gif|jpe?g|png|webp|svg)(\?|$)/i.test(att.url || '')) && att.url && <img src={att.url} alt="" className="comment-att-thumb" />}
+              {att.type === 'VIDEO' && att.url && <video src={att.url} className="comment-att-thumb" muted />}
               {att.type !== 'IMAGE' && att.type !== 'VIDEO' && (
                 <div className="comment-att-icon">{att.type === 'LINK' ? <LinkIcon size={12} /> : <FileText size={12} />}</div>
               )}
-              <span className="comment-att-name">{att.name?.split('/').pop()?.slice(0, 22) || att.type}</span>
+              <span className="comment-att-name">{att.uploading ? 'Uploading…' : (att.name?.split('/').pop()?.slice(0, 22) || att.type)}</span>
               <button type="button" className="comment-att-remove" onClick={() => removeAttachment(i)}><X size={11} /></button>
             </div>
           ))}
@@ -210,15 +257,15 @@ export default function CommentComposer({
           <button type="button" className={`comment-tool-btn ${showLinkInput ? 'active' : ''}`} title="Add link" onClick={() => setShowLinkInput(v => !v)}>
             <LinkIcon size={14} /><span>Link</span>
           </button>
-          <input ref={imageRef} type="file" accept="image/*" hidden multiple onChange={e => handleFiles(e.target.files, 'IMAGE')} />
-          <input ref={videoRef} type="file" accept="video/*" hidden multiple onChange={e => handleFiles(e.target.files, 'VIDEO')} />
-          <input ref={fileRef} type="file" hidden multiple onChange={e => handleFiles(e.target.files, 'FILE')} />
-          {uploadingIdx >= 0 && <span className="comment-uploading">Uploading...</span>}
+          <input ref={imageRef} type="file" accept="image/*" hidden multiple onChange={e => { handleFiles(e.target.files, 'IMAGE'); e.target.value = '' }} />
+          <input ref={videoRef} type="file" accept="video/*" hidden multiple onChange={e => { handleFiles(e.target.files, 'VIDEO'); e.target.value = '' }} />
+          <input ref={fileRef} type="file" hidden multiple onChange={e => { handleFiles(e.target.files, 'FILE'); e.target.value = '' }} />
+          {uploadingCount > 0 && <span className="comment-uploading">Uploading ({uploadingCount})...</span>}
         </div>
         <div className="comment-composer-submit">
           {onCancel && <button type="button" className="comment-cancel-btn" onClick={onCancel}>Cancel</button>}
           <span className="char-count">{content.length}</span>
-          <button type="button" className="comment-submit-btn" disabled={isSubmitting || !hasContent} onClick={handleSubmit}>
+          <button type="button" className="comment-submit-btn" disabled={isSubmitting || uploadingCount > 0 || !hasContent} onClick={handleSubmit}>
             <Send size={13} />{isSubmitting ? '…' : submitLabel}
           </button>
         </div>

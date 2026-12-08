@@ -6216,3 +6216,67 @@ a.discord-embed-title:hover { text-decoration: underline; }
   border-color: var(--red) !important;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16) !important;
 }
+
+/* ── Enhanced Comment System ───────────────────────────────────────────────── */
+.comments-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.comments-header-row .comments-heading {
+  margin: 0;
+}
+.comment-sort-pills {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--surface-2);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.comment-sort-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  transition: background .15s, color .15s;
+}
+.comment-sort-pill:hover {
+  color: var(--text);
+}
+.comment-sort-pill.active {
+  background: var(--primary);
+  color: #fff;
+}
+.c-author.clickable {
+  cursor: pointer;
+}
+.c-author.clickable:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.comment-collapse-btn {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.comment-collapse-btn:hover {
+  background: var(--surface-2);
+  color: var(--primary);
+}
+.comment-composer.is-dragging {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.comment-att-chip.is-uploading {
+  opacity: 0.72;
+}
+.comment-body .discord-embed-card {
+  max-width: 520px;
+}

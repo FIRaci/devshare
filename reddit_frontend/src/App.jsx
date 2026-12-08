@@ -61,9 +61,10 @@ const VoteButtons = React.memo(function VoteButtons({ votes, onVote, onAuthRequi
 })
 
 // ── CommentItem ──────────────────────────────────────────────────────────────
-const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply, onAuthRequired, onAction, isMod }) {
+const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply, onAuthRequired, onAction, onUserClick, isMod }) {
   const { user } = useAuth()
   const [showReply, setShowReply] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const [localVotes, setLocalVotes] = useState(comment.votes??[])
 
   const handleVote = async (type) => {
@@ -81,6 +82,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
   }
 
   const my=myVote(localVotes,user?.id),score=getScore(localVotes)
+  const replyCount = comment.replies?.length ?? 0
   return (
     <div className={`comment-item depth-${Math.min(depth,4)}`}>
       <div className="comment-vote-bar">
@@ -89,25 +91,46 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
         <button className={`c-vote down ${my==='DOWN'?'active-down':''}`} onClick={()=>handleVote('DOWN')}><ArrowBigDown size={13} fill={my==='DOWN'?'currentColor':'none'} strokeWidth={my==='DOWN'?2:1.5}/></button>
       </div>
       <div className="comment-body">
-        <div className="comment-meta"><span className="c-author" style={{display:'inline-flex',alignItems:'center',gap:4}}><UserAvatar user={comment.author} size={16} />u/{comment.author?.username}</span><span className="c-time">{timeAgo(comment.createdAt)}</span></div>
-        <div className="c-content"><MarkdownRenderer content={comment.content} /></div>
-        <MediaRenderer post={comment} />
-        <div className="comment-actions">
-          <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
-          <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
-          {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
-            <>
-              {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
-              <button className="reply-btn" onClick={() => onAction?.('DELETE_COMMENT', comment)} style={{color:'var(--red)'}}>Delete</button>
-            </>
-          )}
+        <div className="comment-meta">
+          <span
+            className="c-author clickable"
+            style={{display:'inline-flex',alignItems:'center',gap:4}}
+            onClick={() => comment.author?.username && onUserClick?.(comment.author.username)}
+          >
+            <UserAvatar user={comment.author} size={16} />u/{comment.author?.username}
+          </span>
+          <span className="c-time">{timeAgo(comment.createdAt)}</span>
+          <button
+            type="button"
+            className="comment-collapse-btn"
+            onClick={() => setCollapsed(c => !c)}
+            title={collapsed ? 'Expand thread' : 'Collapse thread'}
+          >
+            {collapsed ? `[+${replyCount + 1}]` : '[-]'}
+          </button>
         </div>
-        <AnimatePresence>
-          {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
-            <CommentComposer onSubmit={submitReply} onCancel={()=>setShowReply(false)} placeholder="Your reply…" submitLabel="Reply" />
-          </motion.div>}
-        </AnimatePresence>
-        {comment.replies?.length>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={depth+1} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction}/>)}</div>}
+        {!collapsed && (
+          <>
+            <div className="c-content"><MarkdownRenderer content={comment.content} compact /></div>
+            <MediaRenderer post={comment} />
+            <div className="comment-actions">
+              <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
+              <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
+              {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
+                <>
+                  {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
+                  <button className="reply-btn" onClick={() => onAction?.('DELETE_COMMENT', comment)} style={{color:'var(--red)'}}>Delete</button>
+                </>
+              )}
+            </div>
+            <AnimatePresence>
+              {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
+                <CommentComposer autoExpand onSubmit={submitReply} onCancel={()=>setShowReply(false)} placeholder="Your reply…" submitLabel="Reply" />
+              </motion.div>}
+            </AnimatePresence>
+            {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={depth+1} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
+          </>
+        )}
       </div>
     </div>
   )
@@ -195,7 +218,14 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
   useEffect(() => { setPost(init) }, [init])
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
   const [comments,setComments]=useState([])
+  const [commentSort, setCommentSort] = useState('best')
   const fetch2=useCallback(async()=>{try{const r=await fetch(`${API}/comments/post/${post.id}`);if(r.ok)setComments(await r.json())}catch{/* Ignored */}},[post.id])
+  const sortedComments = useMemo(() => {
+    const list = [...comments]
+    if (commentSort === 'new') return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    if (commentSort === 'old') return list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+    return list.sort((a, b) => getScore(b.votes || []) - getScore(a.votes || []))
+  }, [comments, commentSort])
   useEffect(() => {
     let active = true
     Promise.resolve().then(() => {
@@ -259,14 +289,28 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
         </div>
       </div>
       <div className="comments-panel">
-        <h4 className="comments-heading">{post._count?.comments??0} Comments</h4>
+        <div className="comments-header-row">
+          <h4 className="comments-heading">{post._count?.comments??0} Comments</h4>
+          <div className="comment-sort-pills">
+            {[['best', 'Best'], ['new', 'Newest'], ['old', 'Oldest']].map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                className={`comment-sort-pill ${commentSort === k ? 'active' : ''}`}
+                onClick={() => setCommentSort(k)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
         {!user
           ? <div className="auth-prompt" onClick={onAuthRequired}><LogIn size={16}/> Log in to comment and vote</div>
           : <CommentComposer onSubmit={submitComment} />
         }
-        {comments.length===0
+        {sortedComments.length===0
           ?<div className="empty-comments"><MessageSquare size={34}/><p>No comments yet.</p></div>
-          :<div className="comment-list">{comments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} isMod={isMod}/>)}</div>
+          :<div className="comment-list">{sortedComments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>
         }
       </div>
     </motion.div>

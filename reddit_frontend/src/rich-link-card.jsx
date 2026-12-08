@@ -233,7 +233,9 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
           </div>
           <div className="discord-embed-title">{displayTitle}</div>
           {displayDesc && <p className="discord-embed-desc">{displayDesc}</p>}
-          <div className="discord-embed-url">{hostname}</div>
+          {displaySite.toLowerCase() !== hostname.toLowerCase() && (
+            <div className="discord-embed-url">{hostname}</div>
+          )}
         </div>
 
         {thumbSrc && (
