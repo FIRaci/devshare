@@ -19,11 +19,11 @@ export const FeedPostContent = React.memo(function FeedPostContent({ content, on
 
     const checkHeight = () => {
       const firstMedia = el.querySelector(
-        '.discord-embed-card.platform-youtube, .discord-direct-video-wrap, .md-video-figure, .discord-direct-image-link, .md-media-figure'
+        '.discord-embed-card, .devshare-quote-card, .discord-direct-video-wrap, .md-video-figure, .discord-direct-image-link, .md-media-figure'
       )
       let cap = MAX_FEED_BODY_HEIGHT
       if (firstMedia) {
-        const mediaBottom = firstMedia.offsetTop + firstMedia.offsetHeight + 12
+        const mediaBottom = firstMedia.offsetTop + firstMedia.offsetHeight + 24
         if (mediaBottom > cap) cap = mediaBottom
       }
       setMaxHeightPx(cap)
@@ -36,7 +36,15 @@ export const FeedPostContent = React.memo(function FeedPostContent({ content, on
       ro = new ResizeObserver(checkHeight)
       ro.observe(el)
     }
-    return () => ro?.disconnect()
+    let mo = null
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(() => requestAnimationFrame(checkHeight))
+      mo.observe(el, { childList: true, subtree: true })
+    }
+    return () => {
+      ro?.disconnect()
+      mo?.disconnect()
+    }
   }, [content])
 
   if (!content) return null
