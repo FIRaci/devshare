@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { ExternalLink, Play, Link2, Film, Image as ImageIcon } from 'lucide-react'
-import { API } from './api'
+import { ExternalLink, Play, Link2, Film, Image as ImageIcon, MessageSquare, ArrowBigUp } from 'lucide-react'
+import { API, getToken } from './api'
 
 const previewCache = new Map()
 const inflightMap = new Map()
+const internalPostCache = new Map()
 
 const PLATFORM_STYLES = {
   youtube: { label: 'YouTube', color: '#FF0000' },
@@ -22,6 +23,65 @@ const PLATFORM_STYLES = {
 function extractYoutubeId(url = '') {
   const m = String(url).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i)
   return m ? m[1] : null
+}
+
+function extractInternalPostId(url = '') {
+  try {
+    const u = new URL(url, window.location.origin)
+    const isDevShareHost =
+      u.origin === window.location.origin ||
+      u.hostname.includes('devshare') ||
+      u.hostname === 'localhost'
+    if (!isDevShareHost) return null
+    const combined = `${u.pathname}${u.hash}`
+    const m = combined.match(/(?:^|\/|#\/)(?:p|post)\/([a-zA-Z0-9_-]{8,})/i)
+    return m ? m[1] : null
+  } catch {
+    return null
+  }
+}
+
+function extractOriginalPostMedia(post) {
+  if (!post) return null
+  const atts = Array.isArray(post.attachments) ? post.attachments : []
+
+  for (const att of atts) {
+    if (att.type === 'VIDEO' && att.url) return { kind: 'video', url: att.url }
+    if (att.type === 'LINK' && att.url) {
+      const yt = att.linkPreview?.videoId || extractYoutubeId(att.url)
+      if (yt) return { kind: 'youtube', ytId: yt, url: att.url, title: att.linkPreview?.title }
+    }
+  }
+  if (post.mediaUrl && post.mediaType === 'VIDEO') return { kind: 'video', url: post.mediaUrl }
+
+  const content = post.content || ''
+  const ytInContent = extractYoutubeId(content)
+  if (ytInContent) return { kind: 'youtube', ytId: ytInContent, url: `https://www.youtube.com/watch?v=${ytInContent}` }
+
+  const vidTag = content.match(/::video\[[^\]]*\]\(([^\s)]+)\)/i)
+  if (vidTag) return { kind: 'video', url: vidTag[1] }
+
+  for (const att of atts) {
+    if (att.type === 'IMAGE' && att.url) return { kind: 'image', url: att.url }
+  }
+  if (post.mediaUrl) return { kind: 'image', url: post.mediaUrl }
+
+  const imgMatch = content.match(/!\[[^\]]*\]\(([^\s)]+)\)/)
+  if (imgMatch) return { kind: 'image', url: imgMatch[1] }
+
+  return null
+}
+
+function stripMarkdownSnippet(text = '') {
+  return String(text)
+    .replace(/```[\s\S]*?```/g, '[code]')
+    .replace(/::(video|link)\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[(\/?(span|align|u)[^\]]*)\]/g, '')
+    .replace(/[#>*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180)
 }
 
 function getHostname(url = '') {
@@ -54,12 +114,14 @@ function fetchPreviewCached(url) {
 }
 
 export function RichLinkCard({ url, title = '', initialPreview = null, compact = false }) {
-  const ytId = useMemo(() => extractYoutubeId(url), [url])
+  const internalPostId = useMemo(() => extractInternalPostId(url), [url])
+  const ytId = useMemo(() => (internalPostId ? null : extractYoutubeId(url)), [url, internalPostId])
   const isDirectImgExt = useMemo(() => /\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?.*)?$/i.test(url || ''), [url])
   const isDirectVidExt = useMemo(() => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url || ''), [url])
 
   const [prevUrl, setPrevUrl] = useState(url)
   const [fetchedPreview, setFetchedPreview] = useState(() => previewCache.get(url) || null)
+  const [quotedPost, setQuotedPost] = useState(() => (internalPostId ? internalPostCache.get(internalPostId) || null : null))
   const [playingYt, setPlayingYt] = useState(false)
   const [imgFailed, setImgFailed] = useState(false)
 
@@ -68,12 +130,31 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
     setImgFailed(false)
     setPlayingYt(false)
     setFetchedPreview(previewCache.get(url) || null)
+    setQuotedPost(internalPostId ? internalPostCache.get(internalPostId) || null : null)
   }
 
   const preview = initialPreview || fetchedPreview
 
   useEffect(() => {
-    if (initialPreview || previewCache.has(url) || isDirectImgExt || isDirectVidExt) return
+    if (!internalPostId || internalPostCache.has(internalPostId)) return
+    let active = true
+    const token = getToken()
+    fetch(`${API}/posts/${internalPostId}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && !data.error) {
+          internalPostCache.set(internalPostId, data)
+          setQuotedPost(data)
+        }
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [internalPostId])
+
+  useEffect(() => {
+    if (internalPostId || initialPreview || previewCache.has(url) || isDirectImgExt || isDirectVidExt) return
 
     let active = true
     fetchPreviewCached(url).then(async (data) => {
@@ -108,9 +189,89 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
       if (active && data) setFetchedPreview(data)
     })
     return () => { active = false }
-  }, [url, initialPreview, isDirectImgExt, isDirectVidExt, ytId])
+  }, [url, initialPreview, isDirectImgExt, isDirectVidExt, ytId, internalPostId])
 
   if (!url) return null
+
+  // Internal DevShare post link -> Quote / Crosspost embed with original post's video/image
+  if (internalPostId && quotedPost) {
+    const media = extractOriginalPostMedia(quotedPost)
+    const snippet = stripMarkdownSnippet(quotedPost.content)
+    const score = (quotedPost.votes || []).reduce((acc, v) => acc + (v.type === 'UP' ? 1 : -1), 0)
+    const commentCount = quotedPost._count?.comments ?? 0
+    const postHref = `/p/${quotedPost.id}`
+
+    return (
+      <div
+        className={`discord-embed-card devshare-quote-card ${compact ? 'compact' : ''}`}
+        style={{ '--embed-accent': 'var(--primary)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="discord-embed-header">
+          <span className="discord-embed-site">
+            d/{quotedPost.subreddit?.name || 'devshare'} · u/{quotedPost.author?.username || 'user'}
+          </span>
+          <a href={postHref} className="discord-embed-ext" title="Open original post">
+            <ExternalLink size={13} />
+          </a>
+        </div>
+
+        <a href={postHref} className="discord-embed-title">
+          {quotedPost.title}
+        </a>
+
+        {snippet && <p className="discord-embed-desc">{snippet}</p>}
+
+        {media?.kind === 'youtube' && (
+          <div className="discord-yt-media">
+            {playingYt ? (
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${media.ytId}?autoplay=1`}
+                title={media.title || quotedPost.title}
+                className="discord-yt-iframe"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <button
+                type="button"
+                className="discord-yt-thumb-btn"
+                onClick={() => setPlayingYt(true)}
+                aria-label={`Play ${quotedPost.title}`}
+              >
+                <img
+                  src={`https://i.ytimg.com/vi/${media.ytId}/hqdefault.jpg`}
+                  alt={quotedPost.title}
+                  className="discord-yt-thumb-img"
+                  loading="lazy"
+                />
+                <span className="discord-yt-play-overlay">
+                  <Play size={22} fill="#fff" color="#fff" />
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {media?.kind === 'video' && (
+          <div className="discord-direct-video-wrap" style={{ margin: '4px 0 0' }}>
+            <video src={media.url} controls className="discord-direct-video" preload="metadata" />
+          </div>
+        )}
+
+        {media?.kind === 'image' && (
+          <a href={postHref} className="devshare-quote-img-wrap">
+            <img src={media.url} alt={quotedPost.title} className="devshare-quote-img" loading="lazy" />
+          </a>
+        )}
+
+        <div className="devshare-quote-stats">
+          <span><ArrowBigUp size={13} /> {score}</span>
+          <span><MessageSquare size={12} /> {commentCount}</span>
+        </div>
+      </div>
+    )
+  }
 
   // Direct Image URL -> renders image directly like Discord
   if (isDirectImgExt || preview?.isDirectImage) {
