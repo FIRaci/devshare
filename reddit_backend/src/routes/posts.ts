@@ -279,10 +279,10 @@ postRoutes.get(
         _count: { select: { comments: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 30,
+      take: 40,
     });
 
-    const latest = recent.slice(0, 6);
+    const latest = recent.slice(0, 12);
     const hasImg = (p: any) =>
       Boolean(p.mediaUrl) ||
       (Array.isArray(p.attachments) && p.attachments.some((a: any) => a?.type === "IMAGE")) ||
@@ -292,7 +292,7 @@ postRoutes.get(
       (p._count?.comments ?? 0) * 2 +
       (hasImg(p) ? 2 : 0);
 
-    const hot = [...recent].sort((a, b) => score(b) - score(a)).slice(0, 6);
+    const hot = [...recent].sort((a, b) => score(b) - score(a)).slice(0, 12);
     const payload = { hot, latest };
     if (!userId) setCache("posts:highlights:pub", payload, 15000);
     return res.json(payload);

@@ -273,6 +273,27 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
+function InfiniteScrollSentinel({ onLoadMore, remaining }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) onLoadMore()
+      },
+      { rootMargin: '420px 0px' }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [onLoadMore])
+  return (
+    <div ref={ref} style={{ display: 'flex', justifyContent: 'center', padding: '18px 0', color: 'var(--text-2)', fontSize: 13 }}>
+      Loading more posts… ({remaining} remaining)
+    </div>
+  )
+}
+
 export default function App() {
   const { user, logout, updateUser } = useAuth()
   const [posts,setPosts]=useState([])
@@ -1397,11 +1418,10 @@ export default function App() {
                           <>
                             {displayPosts.slice(0, visibleCount).map(post=><PostCard key={post.id} post={post} onClick={()=>navPost(post)} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/> )}
                             {displayPosts.length > visibleCount && (
-                              <div style={{display:'flex',justifyContent:'center',padding:'18px 0'}}>
-                                <button className="btn-outline" onClick={()=>setVisibleCount(c=>c+20)}>
-                                  Load more posts ({displayPosts.length - visibleCount} remaining)
-                                </button>
-                              </div>
+                              <InfiniteScrollSentinel
+                                remaining={displayPosts.length - visibleCount}
+                                onLoadMore={() => setVisibleCount(c => c + 15)}
+                              />
                             )}
                           </>
                         )
