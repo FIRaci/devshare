@@ -14,14 +14,15 @@ export function decodeHtmlEntities(str: string): string {
 }
 
 function extractYoutubeId(url: string): string | null {
-  const m = url.toLowerCase().match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-z0-9_-]{11})/);
+  const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
   return m ? m[1] : null;
 }
 
 export function detectPlatform(url: string) {
   const u = url.toLowerCase();
-  const ytMatch = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-z0-9_-]{11})/);
-  if (ytMatch) return { id: 'youtube', videoId: ytMatch[1] };
+  const ytId = extractYoutubeId(url);
+  if (ytId) return { id: 'youtube', videoId: ytId };
+  if (u.includes('vimeo.com/')) return { id: 'vimeo' };
   if (u.includes('twitter.com') || u.includes('x.com')) return { id: 'twitter' };
   if (u.includes('facebook.com') || u.includes('fb.com')) return { id: 'facebook' };
   if (u.includes('instagram.com') || u.includes('instagr.am')) return { id: 'instagram' };
@@ -71,7 +72,7 @@ async function fetchOEmbed(url: string, apiUrl: string): Promise<any | null> {
 
 async function scrapeOG(url: string): Promise<{
   title?: string; description?: string; image?: string; siteName?: string;
-  video?: string; oembedEndpoint?: string;
+  video?: string; oembedEndpoint?: string; isDirectImage?: boolean; isDirectVideo?: boolean;
 } | null> {
   try {
     const res = await fetch(url, {
@@ -79,6 +80,13 @@ async function scrapeOG(url: string): Promise<{
       signal: AbortSignal.timeout(4000)
     });
     if (!res.ok) return null;
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (contentType.startsWith("image/")) {
+      return { image: url, isDirectImage: true };
+    }
+    if (contentType.startsWith("video/")) {
+      return { video: url, isDirectVideo: true };
+    }
     const html = await res.text();
     if (html.length > 500_000) return null;
 
@@ -119,10 +127,56 @@ export async function fetchLinkPreview(url: string) {
   const cached = getCached(url);
   if (cached) return cached;
 
+  if (/\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?.*)?$/i.test(url)) {
+    const directImg = { url, platform: "image", title: url, image: url, isDirectImage: true };
+    setCached(url, directImg);
+    return directImg;
+  }
+
+  if (/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)) {
+    const directVid = { url, platform: "video", title: url, videoUrl: url, isDirectVideo: true };
+    setCached(url, directVid);
+    return directVid;
+  }
+
   const platform = detectPlatform(url);
   const videoId = platform?.id === 'youtube' ? extractYoutubeId(url) : null;
 
   let result: any = { url, platform: platform?.id || "website", title: url };
+
+  if (platform?.id === 'youtube' && videoId) {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const oembed = await fetchOEmbed(url, `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`);
+    result = {
+      url,
+      platform: 'youtube',
+      videoId,
+      title: decodeHtmlEntities(oembed?.title || 'YouTube Video'),
+      description: decodeHtmlEntities(oembed?.author_name ? `Channel: ${oembed.author_name}` : 'Watch on YouTube'),
+      image: oembed?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      authorName: oembed?.author_name ? decodeHtmlEntities(oembed.author_name) : undefined,
+      siteName: 'YouTube',
+    };
+    setCached(url, result);
+    return result;
+  }
+
+  if (platform?.id === 'vimeo') {
+    const oembed = await fetchOEmbed(url, `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}`);
+    if (oembed) {
+      result = {
+        url,
+        platform: 'vimeo',
+        title: decodeHtmlEntities(oembed.title || 'Vimeo Video'),
+        description: decodeHtmlEntities(oembed.author_name ? `Video by ${oembed.author_name}` : 'Watch on Vimeo'),
+        image: oembed.thumbnail_url,
+        siteName: 'Vimeo',
+        ...(oembed.html ? { embedHtml: oembed.html } : {})
+      };
+      setCached(url, result);
+      return result;
+    }
+  }
 
   if (platform?.id === 'tiktok') {
     const [oembed, og] = await Promise.all([
@@ -238,6 +292,16 @@ export async function fetchLinkPreview(url: string) {
 
   const og = await scrapeOG(url);
   if (og) {
+    if (og.isDirectImage) {
+      result = { url, platform: 'image', title: url, image: url, isDirectImage: true };
+      setCached(url, result);
+      return result;
+    }
+    if (og.isDirectVideo) {
+      result = { url, platform: 'video', title: url, videoUrl: url, isDirectVideo: true };
+      setCached(url, result);
+      return result;
+    }
     result = {
       url, platform: 'website',
       title: og.title || url,

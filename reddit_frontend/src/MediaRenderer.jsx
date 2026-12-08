@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import Lightbox from './Lightbox'
+import RichLinkCard from './rich-link-card'
 import { FileText, Play, MessageCircle, Music } from 'lucide-react'
 
 function extractIframeSrc(html) {
@@ -157,11 +158,7 @@ const MediaRenderer = React.memo(function MediaRenderer({ post, isFeed = false }
         const ytId = detectedPlatform === 'youtube' && preview?.videoId ? preview.videoId : extractYoutubeId(att.url)
 
         if (ytId) {
-          return (
-            <div key={i} className="yt-embed-wrap" onClick={e => e.stopPropagation()}>
-              <iframe src={`https://www.youtube-nocookie.com/embed/${ytId}`} title={preview?.title || 'YouTube video'} className="yt-embed" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
-            </div>
-          )
+          return <RichLinkCard key={i} url={urlStr} title={preview?.title} initialPreview={preview} isFeed={isFeed} />
         }
 
         if (preview?.embedHtml) {
@@ -205,31 +202,7 @@ const MediaRenderer = React.memo(function MediaRenderer({ post, isFeed = false }
           )
         }
 
-        const meta = platformInline
-        const hostname = (() => { try { return new URL(att.url).hostname.replace('www.', '') } catch { return att.url } })()
-
-        return (
-          <a key={i} href={att.url} target="_blank" rel="noreferrer" className={`link-preview-card${meta ? ` link-${detectedPlatform}` : ''}`} onClick={e => e.stopPropagation()}>
-            {preview?.image && (
-              <div className="link-card-img-wrap">
-                <img src={preview.image} alt="" />
-              </div>
-            )}
-            <div className="link-card-body">
-              {meta && (
-                <div className="link-card-platform">
-                  <meta.icon size={12} /> {meta.label}
-                </div>
-              )}
-              <h4 className="link-card-title">{preview?.title || hostname}</h4>
-              {preview?.description && <p className="link-card-desc">{preview.description}</p>}
-              <div className="link-card-meta">
-                {preview?.siteName && <span>{preview.siteName}</span>}
-                <span>{hostname}</span>
-              </div>
-            </div>
-          </a>
-        )
+        return <RichLinkCard key={i} url={att.url} title={preview?.title} initialPreview={preview} />
       })}
 
       <AnimatePresence>

@@ -1,19 +1,11 @@
 import React, { useMemo } from 'react'
-import { Link2, ExternalLink } from 'lucide-react'
 import CodeBlockViewer from './code-block-viewer'
+import RichLinkCard from './rich-link-card'
 import { parseInlineTokens, sanitizeUrl, parseMediaMeta } from './markdown-inline-parser'
 
 function extractYoutubeId(url = '') {
-  const m = String(url).match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-z0-9_-]{11})/i)
+  const m = String(url).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i)
   return m ? m[1] : null
-}
-
-function getHostname(url = '') {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
 }
 
 function renderBlock(block, idx, compact) {
@@ -49,16 +41,7 @@ function renderBlock(block, idx, compact) {
   }
   if (block.type === 'link') {
     const url = sanitizeUrl(block.url)
-    return (
-      <a key={idx} href={url} target="_blank" rel="noreferrer" className="md-inline-link-card" onClick={e => e.stopPropagation()}>
-        <span className="md-inline-link-icon"><Link2 size={16} /></span>
-        <span className="md-inline-link-info">
-          <strong>{block.title || getHostname(url)}</strong>
-          <small>{url}</small>
-        </span>
-        <ExternalLink size={14} className="md-inline-link-ext" />
-      </a>
-    )
+    return <RichLinkCard key={idx} url={url} title={block.title} compact={compact} />
   }
   if (block.type === 'blockquote') {
     return <blockquote key={idx} className="md-blockquote">{block.lines.map((l, k) => <div key={k}>{parseInlineTokens(l)}</div>)}</blockquote>
@@ -102,6 +85,9 @@ const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, compact
       if (vidM) { blocks.push({ type: 'video', ...parseMediaMeta(vidM[1]), url: vidM[2] }); i++; continue }
       const linkM = trimmed.match(/^::link\[(.*?)\]\(([^\s)]+)\)$/)
       if (linkM) { blocks.push({ type: 'link', title: linkM[1], url: linkM[2] }); i++; continue }
+      if (/^https?:\/\/[^\s<>"]+$/i.test(trimmed)) {
+        blocks.push({ type: 'link', title: '', url: trimmed }); i++; continue
+      }
       const imgM = trimmed.match(/^!\[(.*?)\]\(([^\s)]+)\)$/)
       if (imgM) { blocks.push({ type: 'image', ...parseMediaMeta(imgM[1]), url: imgM[2] }); i++; continue }
 
@@ -129,7 +115,7 @@ const MarkdownRenderer = React.memo(function MarkdownRenderer({ content, compact
       }
       if (align) { blocks.push({ type: 'paragraph', text: line, align }); i++; continue }
       const paraLines = []
-      while (i < lines.length && lines[i].trim() && !lines[i].startsWith('#') && !lines[i].startsWith('>') && !/^[-*+]\s/.test(lines[i]) && !/^\d+\.\s/.test(lines[i]) && !lines[i].trimStart().startsWith('```') && !/^[-*_]{3,}$/.test(lines[i].trim()) && !/^(\[align=|!\[.*?\]\(|::(video|link)\[)/.test(lines[i].trim())) {
+      while (i < lines.length && lines[i].trim() && !lines[i].startsWith('#') && !lines[i].startsWith('>') && !/^[-*+]\s/.test(lines[i]) && !/^\d+\.\s/.test(lines[i]) && !lines[i].trimStart().startsWith('```') && !/^[-*_]{3,}$/.test(lines[i].trim()) && !/^(\[align=|!\[.*?\]\(|::(video|link)\[|https?:\/\/[^\s<>"]+$)/i.test(lines[i].trim())) {
         paraLines.push(lines[i]); i++
       }
       if (paraLines.length) blocks.push({ type: 'paragraph', text: paraLines.join(' ') })

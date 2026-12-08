@@ -1,18 +1,11 @@
 import React from 'react'
-import { Link as LinkIcon, ExternalLink } from 'lucide-react'
-
-function getHostname(url = '') {
-  try {
-    return new URL(url.startsWith('http') ? url : `https://${url}`).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
+import { Link as LinkIcon } from 'lucide-react'
+import RichLinkCard from './rich-link-card'
 
 export const NotebookLinkCell = React.memo(function NotebookLinkCell({ block, onUpdateMedia }) {
   const rawUrl = block.url || ''
   const title = block.title || ''
-  const hostname = rawUrl ? getHostname(rawUrl) : ''
+  const previewUrl = rawUrl.trim() ? (rawUrl.trim().match(/^https?:\/\//i) ? rawUrl.trim() : `https://${rawUrl.trim()}`) : ''
 
   const normalizeOnBlur = () => {
     const trimmed = rawUrl.trim()
@@ -43,17 +36,8 @@ export const NotebookLinkCell = React.memo(function NotebookLinkCell({ block, on
         />
       </div>
 
-      {rawUrl && (
-        <div className="notebook-link-preview-card">
-          <div className="notebook-link-preview-icon">
-            <LinkIcon size={16} />
-          </div>
-          <div className="notebook-link-preview-meta">
-            <strong>{title || hostname}</strong>
-            <span>{rawUrl}</span>
-          </div>
-          <ExternalLink size={14} color="var(--text-2)" />
-        </div>
+      {previewUrl && (
+        <RichLinkCard url={previewUrl} title={title} compact />
       )}
     </div>
   )

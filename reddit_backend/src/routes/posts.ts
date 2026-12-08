@@ -300,6 +300,40 @@ postRoutes.get(
 );
 
 postRoutes.get(
+  "/link-preview",
+  asyncHandler(async (req, res) => {
+    const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      return res.status(400).json({ error: "Valid http(s) url is required" });
+    }
+    const preview = await fetchLinkPreview(rawUrl);
+    return res.json(preview);
+  })
+);
+
+postRoutes.get(
+  "/link-preview",
+  asyncHandler(async (req, res) => {
+    const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    if (!rawUrl) return res.status(400).json({ error: "Missing url query parameter" });
+    const preview = await fetchLinkPreview(rawUrl);
+    return res.json(preview);
+  })
+);
+
+postRoutes.get(
+  "/link-preview",
+  asyncHandler(async (req, res) => {
+    const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      return res.status(400).json({ error: "Valid http/https url query param is required" });
+    }
+    const preview = await fetchLinkPreview(rawUrl);
+    return res.json(preview);
+  })
+);
+
+postRoutes.get(
   "/:id",
   asyncHandler(async (req, res) => {
     const { userId, userRole } = req;
