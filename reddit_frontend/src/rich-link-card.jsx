@@ -19,7 +19,7 @@ const PLATFORM_STYLES = {
   website: { label: 'Website', color: 'var(--primary)' },
 }
 
-export function extractYoutubeId(url = '') {
+function extractYoutubeId(url = '') {
   const m = String(url).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i)
   return m ? m[1] : null
 }
@@ -58,26 +58,26 @@ export function RichLinkCard({ url, title = '', initialPreview = null, compact =
   const isDirectImgExt = useMemo(() => /\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?.*)?$/i.test(url || ''), [url])
   const isDirectVidExt = useMemo(() => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url || ''), [url])
 
-  const [preview, setPreview] = useState(() => initialPreview || previewCache.get(url) || null)
+  const [prevUrl, setPrevUrl] = useState(url)
+  const [fetchedPreview, setFetchedPreview] = useState(() => previewCache.get(url) || null)
   const [playingYt, setPlayingYt] = useState(false)
   const [imgFailed, setImgFailed] = useState(false)
 
-  useEffect(() => {
+  if (prevUrl !== url) {
+    setPrevUrl(url)
     setImgFailed(false)
     setPlayingYt(false)
-    if (initialPreview) {
-      setPreview(initialPreview)
-      return
-    }
-    if (previewCache.has(url)) {
-      setPreview(previewCache.get(url))
-      return
-    }
-    if (isDirectImgExt || isDirectVidExt) return
+    setFetchedPreview(previewCache.get(url) || null)
+  }
+
+  const preview = initialPreview || fetchedPreview
+
+  useEffect(() => {
+    if (initialPreview || previewCache.has(url) || isDirectImgExt || isDirectVidExt) return
 
     let active = true
     fetchPreviewCached(url).then((data) => {
-      if (active && data) setPreview(data)
+      if (active && data) setFetchedPreview(data)
     })
     return () => { active = false }
   }, [url, initialPreview, isDirectImgExt, isDirectVidExt])

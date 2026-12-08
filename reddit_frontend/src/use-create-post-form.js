@@ -68,8 +68,6 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
   const [newPost, setNewPost] = useState(() => initialHydration.post)
   const [attachments, setAttachments] = useState(() => initialHydration.attachments)
   const [attachmentsTouched, setAttachmentsTouched] = useState(false)
-  const [missingFields, setMissingFields] = useState([])
-  const [formError, setFormError] = useState('')
   const [restoredDraftAt, setRestoredDraftAt] = useState(() => initialHydration.restoredAt)
   const [lastSavedAt, setLastSavedAt] = useState(() => initialHydration.restoredAt)
   const [submitting, setSubmitting] = useState(false)
@@ -160,15 +158,20 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
 
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 200))
 
-  useEffect(() => {
+  const [submittedMissing, setSubmittedMissing] = useState([])
+  const [serverError, setServerError] = useState('')
+
+  const missingFields = useMemo(() => {
     const targetSubId = lockedSubId || newPost.subredditId
-    setMissingFields((prev) => {
-      if (!prev.length) return prev
-      const next = prev.filter((k) => (k === 'community' ? !targetSubId : k === 'title' ? !newPost.title.trim() : true))
-      if (next.length === 0) setFormError('')
-      return next
-    })
-  }, [lockedSubId, newPost.subredditId, newPost.title])
+    return submittedMissing.filter((k) => (k === 'community' ? !targetSubId : k === 'title' ? !newPost.title.trim() : true))
+  }, [submittedMissing, lockedSubId, newPost.subredditId, newPost.title])
+
+  const formError = useMemo(() => {
+    if (serverError) return serverError
+    if (!missingFields.length) return ''
+    const labels = missingFields.map((k) => (k === 'community' ? 'Community (Publishing to)' : 'Article Title'))
+    return `Missing required fields: ${labels.join(', ')}`
+  }, [serverError, missingFields])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -179,16 +182,16 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
 
     if (missing.length > 0) {
       const msg = `Missing required fields: ${missing.map((m) => m.label).join(', ')}`
-      setMissingFields(missing.map((m) => m.key))
-      setFormError(msg)
+      setServerError('')
+      setSubmittedMissing(missing.map((m) => m.key))
       toast.error(msg)
       if (missing.some((m) => m.key === 'title')) {
         document.querySelector('.blog-title-input')?.focus()
       }
       return
     }
-    setMissingFields([])
-    setFormError('')
+    setSubmittedMissing([])
+    setServerError('')
     setSubmitting(true)
     const tId = toast.loading(isEdit ? 'Saving changes...' : 'Publishing article...')
     try {
@@ -211,7 +214,7 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
       const d = await res.json()
       if (!res.ok) {
         const errMsg = d.error || 'Failed to publish article'
-        setFormError(errMsg)
+        setServerError(errMsg)
         toast.error(errMsg, { id: tId })
         return
       }
