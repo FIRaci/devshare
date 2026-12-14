@@ -416,7 +416,6 @@ export default function App() {
   const [sortDesc,setSortDesc]=useState(true)
   const [searchQuery,setSearchQuery]=useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const postsAbortRef = useRef(null)
   const postsReqIdRef = useRef(0)
 
   useEffect(() => {
@@ -469,9 +468,6 @@ export default function App() {
   }, [fetchNotifs, user])
 
   const fetchPosts = useCallback(async (showLoader = false) => {
-    postsAbortRef.current?.abort()
-    const controller = new AbortController()
-    postsAbortRef.current = controller
     const reqId = ++postsReqIdRef.current
 
     if (showLoader) setFeedLoading(true)
@@ -485,8 +481,7 @@ export default function App() {
       if (selectedTag) params.set('tag', selectedTag)
 
       const res = await fetch(`${API}/posts?${params.toString()}`, {
-        headers: { ...bearer() },
-        signal: controller.signal
+        headers: { ...bearer() }
       })
       if (reqId !== postsReqIdRef.current) return
       if (res.ok) {
@@ -497,8 +492,8 @@ export default function App() {
           sessionStorage.setItem('ds:posts', JSON.stringify(data))
         }
       }
-    } catch (err) {
-      if (err?.name === 'AbortError') return
+    } catch {
+      // Ignored
     } finally {
       if (reqId === postsReqIdRef.current) {
         setFeedLoading(false)
