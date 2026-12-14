@@ -34,6 +34,12 @@ export function normalizeTags(input: unknown, maxTags = 6): string[] {
 }
 
 export function sanitizeCategory(cat?: string): string {
-  const clean = String(cat || "general").trim().toLowerCase();
-  return VALID_COMMUNITY_CATEGORIES.has(clean) ? clean : "general";
+  const clean = String(cat || "general")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-_]/g, "")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  return clean.length >= 2 ? clean : "general";
 }

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getToken } from './api'
-import { COMMUNITY_CATEGORY_LIST } from './community-categories'
+import CommunityCategorySelect from './community-category-select'
 import { PostTagInput } from './post-tag-input'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -109,18 +109,12 @@ const CreateCommunityModal = React.memo(function CreateCommunityModal({ onClose,
             </div>
             <small className="input-hint">{name.length}/21 · Creates route /d/{name || 'community_name'}</small>
 
-            <label className="settings-field-label" style={{ marginBottom: 0 }}>
-              Category
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                style={{ marginTop: 4 }}
-              >
-                {COMMUNITY_CATEGORY_LIST.map(c => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
-            </label>
+            <div className="settings-field-label" style={{ marginBottom: 0 }}>
+              <span>Category</span>
+              <div style={{ marginTop: 4 }}>
+                <CommunityCategorySelect value={category} onChange={setCategory} />
+              </div>
+            </div>
 
             <textarea
               placeholder="Description (optional)"
