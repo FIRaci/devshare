@@ -16,4 +16,3 @@ test_*.js
 
 # Private search service (proprietary ranking algorithm) - never commit
 search_service/
-reddit_backend/src/utils/search-client.ts

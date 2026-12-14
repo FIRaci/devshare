@@ -39,6 +39,11 @@ services:
         value: "500"
       - key: BOT_CRON_SECRET
         generateValue: true
+      # Set both in the Render dashboard (never commit values)
+      - key: SEARCH_SERVICE_URL
+        sync: false
+      - key: SEARCH_API_KEY
+        sync: false
 
   # 2. Frontend Static Site (React + Vite)
   - type: web

@@ -1,5 +1,6 @@
 import { getTop50Bm25Candidates } from "./bm25-search";
 import { embedText } from "./embedding-client";
+import { searchRemote } from "./search-client";
 import { scoreCandidatesByVector } from "./vector-db";
 
 export interface HybridSearchResult {
@@ -18,6 +19,11 @@ export async function searchPostIdsHybrid(
   query: string,
   filters?: { subreddit?: string; tag?: string; visiblePrivateSubIds?: Set<string>; includeAllPrivate?: boolean }
 ): Promise<HybridSearchResult[]> {
+  const remoteResults = await searchRemote(query, filters);
+  if (remoteResults !== null) {
+    return remoteResults;
+  }
+
   const candidates = await getTop50Bm25Candidates(query, filters);
   if (candidates.length === 0) return [];
 

@@ -5,18 +5,36 @@ import {
   computeContentHash,
   embedText,
 } from "./embedding-client";
+import { indexRemotePost, isRemoteSearchEnabled } from "./search-client";
 import { upsertPostEmbedding } from "./vector-db";
 
 /**
- * Generates and stores the BGE-M3 embedding for a single post.
+ * Generates and stores the BGE-M3 embedding for a single post,
+ * and syncs to the standalone Search Server if SEARCH_SERVICE_URL is configured.
  */
 export async function syncPostVector(postId: string): Promise<boolean> {
   const post = await db.post.findUnique({
     where: { id: postId },
-    select: { id: true, title: true, content: true, tags: true },
+    select: {
+      id: true,
+      title: true,
+      content: true,
+      tags: true,
+      subreddit: { select: { name: true } },
+    },
   });
 
   if (!post) return false;
+
+  if (isRemoteSearchEnabled()) {
+    await indexRemotePost({
+      postId: post.id,
+      title: post.title,
+      content: post.content,
+      tags: post.tags || [],
+      subredditName: post.subreddit.name,
+    });
+  }
 
   const text = buildPostSearchText(post);
   if (!text) return false;
