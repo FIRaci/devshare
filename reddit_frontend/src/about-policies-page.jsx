@@ -166,6 +166,33 @@ export default function AboutPoliciesPage({ onBack, onExplore }) {
                 <span>Report bugs, suggest features, or contribute directly via our repository at <code>github.com/FIRaci/devshare</code>.</span>
               </div>
             </div>
+
+            <div className="firaci-team-section">
+              <h3>Team &amp; Contributors</h3>
+              <div className="firaci-team-grid">
+                <div className="firaci-member-card">
+                  <div className="firaci-member-avatar" style={{ background: '#5C7CFA' }}>S</div>
+                  <div>
+                    <strong>Shirin</strong>
+                    <span>AI &amp; Search (BM25 + BGE-M3)</span>
+                  </div>
+                </div>
+                <div className="firaci-member-card">
+                  <div className="firaci-member-avatar" style={{ background: '#10B981' }}>C</div>
+                  <div>
+                    <strong>Cuo</strong>
+                    <span>Tester</span>
+                  </div>
+                </div>
+                <div className="firaci-member-card">
+                  <div className="firaci-member-avatar" style={{ background: '#F59E0B' }}>Y</div>
+                  <div>
+                    <strong>Yuisana</strong>
+                    <span>QA &amp; Kiểm thử</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

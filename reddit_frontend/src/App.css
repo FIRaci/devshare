@@ -6380,3 +6380,52 @@ a.discord-embed-title:hover { text-decoration: underline; }
 .c-reply-to:hover {
   text-decoration: underline;
 }
+
+.firaci-team-section {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.firaci-team-section h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+.firaci-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.firaci-member-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.firaci-member-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.firaci-member-card strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.firaci-member-card span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
