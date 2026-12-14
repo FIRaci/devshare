@@ -1153,7 +1153,7 @@ h1,h2,h3,h4,h5,h6,p,span,label,small,li{color:inherit;}
 
 @media (max-width: 768px) {
   .body-grid, .body-grid.no-right, .body-grid.left-collapsed, .body-grid.left-collapsed.no-right { grid-template-columns: 1fr !important; }
-  .sidebar-left { position: fixed; top: 56px; left: -100%; height: calc(100vh - 56px); z-index: 100; transition: left 0.3s; background: var(--surface); width: 260px; box-shadow: 10px 0 30px rgba(0,0,0,0.1); }
+  .sidebar-left { position: fixed; top: var(--nav-h); left: -100%; height: calc(100dvh - var(--nav-h)); z-index: 100; transition: left 0.3s; background: var(--surface); width: 260px; box-shadow: 10px 0 30px rgba(0,0,0,0.1); }
   .sidebar-left.open { left: 0; }
   .mobile-menu-btn { display: flex !important; }
   .search-wrap { display: none; }
@@ -6836,5 +6836,43 @@ a.discord-embed-title:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
+  }
+}
+
+/* ── Safe-Area Insets (viewport-fit=cover on notched / mobile devices) ──────── */
+@supports (padding: env(safe-area-inset-top)) {
+  .navbar {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: max(0px, env(safe-area-inset-left, 0px));
+    padding-right: max(0px, env(safe-area-inset-right, 0px));
+    height: calc(var(--nav-h) + env(safe-area-inset-top, 0px));
+  }
+  .app {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .sidebar-left {
+    top: calc(var(--nav-h) + env(safe-area-inset-top, 0px));
+    height: calc(100dvh - var(--nav-h) - env(safe-area-inset-top, 0px));
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .modal-backdrop {
+    padding:
+      max(1rem, env(safe-area-inset-top, 0px))
+      max(1rem, env(safe-area-inset-right, 0px))
+      max(1rem, env(safe-area-inset-bottom, 0px))
+      max(1rem, env(safe-area-inset-left, 0px));
+  }
+  @media (max-width: 768px) {
+    .navbar {
+      padding-left: max(1rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    }
+  }
+  @media (max-width: 540px) {
+    .navbar {
+      padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
+      padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+    }
   }
 }

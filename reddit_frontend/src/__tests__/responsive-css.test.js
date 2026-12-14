@@ -81,6 +81,15 @@ function runResponsiveTests() {
     }
   }
   console.log('✓ Test 6: App.jsx mobile search bar and drawer navigation wiring verified')
+
+  // 7. Safe-area inset support & zero hardcoded 56px nav height on .sidebar-left
+  if (html.includes('viewport-fit=cover') && !css.includes('env(safe-area-inset-')) {
+    throw new Error('viewport-fit=cover is set in index.html without env(safe-area-inset-*) handling in App.css')
+  }
+  if (/\.sidebar-left\s*\{[^}]*\b56px\b/.test(css)) {
+    throw new Error('Hardcoded 56px nav offset found on .sidebar-left; must use var(--nav-h)')
+  }
+  console.log('✓ Test 7: Safe-area insets (env(safe-area-inset-*)) and var(--nav-h) sidebar offset verified')
   console.log('>>> ALL RESPONSIVE TESTS PASSED SUCCESSFULLY! <<<')
 }
 
