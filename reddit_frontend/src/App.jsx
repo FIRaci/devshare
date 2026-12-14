@@ -14,6 +14,7 @@ import CreateCommunityModal from './create-community-modal'
 import SubSettingsModal from './sub-settings-modal'
 import JoinCommunityModal from './join-community-modal'
 import ActionModal from './action-modal'
+import ConfirmModal from './confirm-modal'
 import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import AccountSettingsModal from './account-settings-modal'
@@ -418,6 +419,7 @@ export default function App() {
   const [leftCollapsed,setLeftCollapsed]=useState(false)
   const [mobileMenuOpen, setMobileMenuOpen]=useState(false)
   const [actionModal,setActionModal]=useState(null) // { type: 'REPORT'|'DELETE'|'NOTE'|..., post }
+  const [confirmDialog, setConfirmDialog] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
@@ -772,49 +774,69 @@ export default function App() {
     }
   }, [syncRouteFromUrl])
 
+  const leaveCommunity = async (n, sub) => {
+    const prev = new Set(joinedSubs);
+    const nx = new Set(prev);
+    nx.delete(n);
+    setJoinedSubs(nx);
+    const oldSubs = user?.subscriptions || [];
+    updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
+    try {
+      const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
+      if (!res.ok) throw new Error();
+      toast(`Left d/${n}`);
+      fetchAll();
+    } catch {
+      setJoinedSubs(prev);
+      updateUser({ subscriptions: oldSubs });
+      toast.error('Failed to leave community');
+    }
+  }
+
+  const withdrawJoinRequest = async (n) => {
+    const prevPend = new Set(pendingJoinSubs);
+    const nxPend = new Set(prevPend);
+    nxPend.delete(n);
+    setPendingJoinSubs(nxPend);
+    try {
+      const res = await fetch(`${API}/subreddits/${n}/join`, {
+        method: 'POST',
+        headers: { ...bearerJson() },
+        body: JSON.stringify({ cancelRequest: true })
+      });
+      if (!res.ok) throw new Error();
+      toast(`Withdrew join application for d/${n}`);
+      fetchAll(false);
+    } catch {
+      setPendingJoinSubs(prevPend);
+      toast.error('Failed to withdraw application');
+    }
+  }
+
   const toggleJoin = async (n, joinPayload = null) => {
     if (!user) { setShowAuth(true); return; }
     const sub = subreddits.find(s => s.name === n) || (selectedSubDetail?.name === n ? selectedSubDetail : null);
     if (!sub) return;
 
     if (joinedSubs.has(n)) {
-      const prev = new Set(joinedSubs);
-      const nx = new Set(prev);
-      nx.delete(n);
-      setJoinedSubs(nx);
-      const oldSubs = user.subscriptions || [];
-      updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
-      try {
-        const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
-        if (!res.ok) throw new Error();
-        toast(`Left d/${n}`);
-        fetchAll();
-      } catch {
-        setJoinedSubs(prev);
-        updateUser({ subscriptions: oldSubs });
-        toast.error('Failed to leave community');
-      }
+      setConfirmDialog({
+        title: `Leave d/${n}?`,
+        message: `Are you sure you want to leave d/${n}? You will need to join again before posting in this community.`,
+        confirmLabel: 'Leave Community',
+        tone: 'danger',
+        onConfirm: () => leaveCommunity(n, sub),
+      });
       return;
     }
 
     if (pendingJoinSubs.has(n)) {
-      const prevPend = new Set(pendingJoinSubs);
-      const nxPend = new Set(prevPend);
-      nxPend.delete(n);
-      setPendingJoinSubs(nxPend);
-      try {
-        const res = await fetch(`${API}/subreddits/${n}/join`, {
-          method: 'POST',
-          headers: { ...bearerJson() },
-          body: JSON.stringify({ cancelRequest: true })
-        });
-        if (!res.ok) throw new Error();
-        toast(`Withdrew join application for d/${n}`);
-        fetchAll(false);
-      } catch {
-        setPendingJoinSubs(prevPend);
-        toast.error('Failed to withdraw application');
-      }
+      setConfirmDialog({
+        title: `Withdraw application to d/${n}?`,
+        message: `Are you sure you want to cancel your pending join request for d/${n}?`,
+        confirmLabel: 'Withdraw Request',
+        tone: 'warning',
+        onConfirm: () => withdrawJoinRequest(n),
+      });
       return;
     }
 
@@ -857,8 +879,7 @@ export default function App() {
     }
   }
 
-  const toggleFavorite = async (n) => {
-    if (!user) { setShowAuth(true); return; }
+  const executeToggleFavorite = async (n) => {
     const prev = new Set(favoriteSubs);
     const nx = new Set(prev);
     if (nx.has(n)) nx.delete(n); else nx.add(n);
@@ -872,6 +893,21 @@ export default function App() {
       setFavoriteSubs(prev);
       toast.error('Failed to update favorite');
     }
+  }
+
+  const toggleFavorite = async (n) => {
+    if (!user) { setShowAuth(true); return; }
+    if (favoriteSubs.has(n)) {
+      setConfirmDialog({
+        title: `Remove d/${n} from Favorites?`,
+        message: `Are you sure you want to remove d/${n} from your favorites list?`,
+        confirmLabel: 'Remove Favorite',
+        tone: 'warning',
+        onConfirm: () => executeToggleFavorite(n),
+      });
+      return;
+    }
+    await executeToggleFavorite(n);
   }
 
   const ownedSubs = useMemo(
@@ -1626,6 +1662,13 @@ export default function App() {
             action={actionModal}
             onClose={() => setActionModal(null)}
             onSuccess={handleActionSuccess}
+          />
+        )}
+        {confirmDialog && (
+          <ConfirmModal
+            key="confirm-modal"
+            dialog={confirmDialog}
+            onClose={() => setConfirmDialog(null)}
           />
         )}
       </AnimatePresence>
