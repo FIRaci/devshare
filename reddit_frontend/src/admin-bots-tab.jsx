@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Bot, Play, Save, FileText, MessageSquare, ThumbsUp, Clock } from 'lucide-react'
 import UserAvatar from './UserAvatar'
 
@@ -17,19 +17,20 @@ export function AdminBotsTab({
   const config = botData?.config
   const bots = botData?.bots || []
 
-  const [enabled, setEnabled] = useState(true)
-  const [postIntervalHours, setPostIntervalHours] = useState(2)
-  const [engageIntervalMinutes, setEngageIntervalMinutes] = useState(20)
-  const [maxBotPosts, setMaxBotPosts] = useState(500)
+  const [prevConfig, setPrevConfig] = useState(config)
+  const [enabled, setEnabled] = useState(Boolean(config?.enabled ?? true))
+  const [postIntervalHours, setPostIntervalHours] = useState(Number(config?.postIntervalHours ?? 2))
+  const [engageIntervalMinutes, setEngageIntervalMinutes] = useState(Number(config?.engageIntervalMinutes ?? 20))
+  const [maxBotPosts, setMaxBotPosts] = useState(Number(config?.maxBotPosts ?? 500))
   const [busyMode, setBusyMode] = useState('')
 
-  useEffect(() => {
-    if (!config) return
+  if (config && config !== prevConfig) {
+    setPrevConfig(config)
     setEnabled(Boolean(config.enabled))
     setPostIntervalHours(Number(config.postIntervalHours ?? 2))
     setEngageIntervalMinutes(Number(config.engageIntervalMinutes ?? 20))
     setMaxBotPosts(Number(config.maxBotPosts ?? 500))
-  }, [config])
+  }
 
   const handleSave = async (e) => {
     e.preventDefault()

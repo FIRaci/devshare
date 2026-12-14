@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import HighlightedLine from './code-syntax-highlighter'
-import { Check, Copy, Terminal, Play, BookOpen } from 'lucide-react'
+import { Check, Copy, BookOpen } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 // Parse raw content into Jupyter cells (supports JSON ipynb or commented Python notebook)

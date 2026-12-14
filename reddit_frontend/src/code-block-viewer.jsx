@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react'
-import HighlightedLine, { normalizeLanguage } from './code-syntax-highlighter'
+import HighlightedLine from './code-syntax-highlighter'
+import { normalizeLanguage } from './code-syntax-tokenizer'
 import JupyterNotebookRenderer from './jupyter-notebook-renderer'
-import { Copy, Check, WrapText, Code2 } from 'lucide-react'
+import { Copy, Check, WrapText } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const LANG_COLORS = {
