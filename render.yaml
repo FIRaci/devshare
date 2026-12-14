@@ -40,10 +40,7 @@ services:
       - key: BOT_CRON_SECRET
         generateValue: true
       - key: EMBEDDING_SERVICE_URL
-        fromService:
-          type: web
-          name: devshare-ai-service
-          property: url
+        value: https://devshare-ai-service.onrender.com
       # Set both in the Render dashboard if using external search_service (never commit values)
       - key: SEARCH_SERVICE_URL
         sync: false
