@@ -251,6 +251,7 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                     return (
                       <button
                         type="button"
+                        aria-pressed={isJoined}
                         className={`discord-join-btn ${isJoined ? 'joined' : isPending ? 'pending' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -269,6 +270,8 @@ const ExploreCommunities = React.memo(function ExploreCommunities({
                   })()}
                   <button
                     type="button"
+                    aria-pressed={isFavorited}
+                    aria-label={isFavorited ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
                     className={`discord-fav-btn ${isFavorited ? 'active' : ''}`}
                     title={isFavorited ? `Remove d/${sub.name} from favorites` : `Favorite d/${sub.name}`}
                     onClick={(e) => {

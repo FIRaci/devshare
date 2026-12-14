@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { X, AlertTriangle } from 'lucide-react'
 
@@ -10,9 +10,11 @@ const TONE_COLORS = {
 
 const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
   const [submitting, setSubmitting] = useState(false)
+  const cancelBtnRef = useRef(null)
 
   useEffect(() => {
     if (!dialog) return
+    cancelBtnRef.current?.focus()
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && !submitting) onClose()
     }
@@ -50,6 +52,7 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
+      aria-describedby="confirm-modal-desc"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -67,7 +70,7 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
       >
         <div className="modal-head">
           <h3 id="confirm-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={17} color={accentColor} />
+            <AlertTriangle size={17} color={accentColor} aria-hidden="true" />
             <span>{title}</span>
           </h3>
           <button
@@ -80,13 +83,14 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
         </div>
 
         <div className="modal-body">
-          <p style={{ margin: '8px 0 12px', color: 'var(--text-2)', lineHeight: 1.55, fontSize: 14 }}>
+          <p id="confirm-modal-desc" style={{ margin: '8px 0 12px', color: 'var(--text-2)', lineHeight: 1.55, fontSize: 14 }}>
             {message}
           </p>
         </div>
 
         <div className="modal-footer">
           <button
+            ref={cancelBtnRef}
             type="button"
             className="btn-outline"
             disabled={submitting}
