@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check, Info } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check, Info } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -159,14 +159,22 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
 const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post, setPost] = useState(init)
-  useEffect(() => { setPost(init) }, [init])
-  const invalidateCache = () => {
+  const [prevInit, setPrevInit] = useState(init)
+  if (init !== prevInit) {
+    setPrevInit(init)
+    setPost(init)
+  }
+  const invalidateCache = (nextBookmarks) => {
     const cached = sessionStorage.getItem('ds:posts')
     if (cached) {
-      const posts = JSON.parse(cached)
-      const idx = posts.findIndex(p => p.id === post.id)
-      if (idx !== -1) posts[idx] = { ...posts[idx], bookmarks: post.bookmarks }
-      sessionStorage.setItem('ds:posts', JSON.stringify(posts))
+      try {
+        const posts = JSON.parse(cached)
+        const idx = posts.findIndex(p => p.id === post.id)
+        if (idx !== -1) posts[idx] = { ...posts[idx], bookmarks: nextBookmarks }
+        sessionStorage.setItem('ds:posts', JSON.stringify(posts))
+      } catch {
+        // Ignored
+      }
     }
   }
   const handleVote=async(type)=>{
@@ -179,13 +187,14 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
     if (!user) { onAuthRequired?.(); return }
     const prev = post.bookmarks
     const isSaved = post.bookmarks?.some(b => b.userId === user.id)
-    setPost(p => ({ ...p, bookmarks: isSaved ? p.bookmarks.filter(b => b.userId !== user.id) : [...(p.bookmarks||[]), { userId: user.id }] }))
+    const nextBookmarks = isSaved ? post.bookmarks.filter(b => b.userId !== user.id) : [...(post.bookmarks||[]), { userId: user.id }]
+    setPost(p => ({ ...p, bookmarks: nextBookmarks }))
     try {
       const res = await fetch(`${API}/posts/${post.id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer() } })
       if (!res.ok) throw new Error()
       const data = await res.json()
-      if (data.saved) { toast.success('Saved!'); invalidateCache() }
-      else { toast('Removed'); invalidateCache() }
+      if (data.saved) { toast.success('Saved!'); invalidateCache(nextBookmarks) }
+      else { toast('Removed'); invalidateCache(nextBookmarks) }
     } catch { setPost(p => ({ ...p, bookmarks: prev })); toast.error('Failed to save') }
   }
 
@@ -234,7 +243,11 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
-  useEffect(() => { setPost(init) }, [init])
+  const [prevInit, setPrevInit] = useState(init)
+  if (init !== prevInit) {
+    setPrevInit(init)
+    setPost(init)
+  }
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
   const [comments,setComments]=useState([])
   const [commentSort, setCommentSort] = useState('best')
@@ -418,6 +431,7 @@ export default function App() {
   const [searchQuery,setSearchQuery]=useState('')
   const [leftCollapsed,setLeftCollapsed]=useState(false)
   const [mobileMenuOpen, setMobileMenuOpen]=useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen]=useState(false)
   const [actionModal,setActionModal]=useState(null) // { type: 'REPORT'|'DELETE'|'NOTE'|..., post }
   const [confirmDialog, setConfirmDialog] = useState(null)
   const [notifications, setNotifications] = useState([])
@@ -468,7 +482,8 @@ export default function App() {
       if (selectedSub) params.set('subreddit', selectedSub)
       if (selectedTag) params.set('tag', selectedTag)
 
-      const res = await fetch(`${API}/posts?${params.toString()}`, { headers: { ...bearer() } })
+      const authHeaders = user ? bearer() : {}
+      const res = await fetch(`${API}/posts?${params.toString()}`, { headers: { ...authHeaders } })
       if (res.ok) {
         const data = await res.json()
         setPosts(data)
@@ -539,11 +554,17 @@ export default function App() {
 
   // Refresh posts when sort, direction, or search changes
   useEffect(() => {
-    fetchPosts(true)
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) fetchPosts(true)
+    })
+    return () => { active = false }
   }, [fetchPosts])
 
   const navigateTo = useCallback((url, stateUpdateFn) => {
     window.history.pushState(null, '', url)
+    setMobileMenuOpen(false)
+    setMobileSearchOpen(false)
     stateUpdateFn?.()
   }, [])
 
@@ -701,12 +722,12 @@ export default function App() {
       return
     }
     if (path === '/explore' || hash === '#/explore') {
-      setIsExploreView(true); setIsAdminView(false); setIsTagsView(false)
+      setIsExploreView(true); setIsAdminView(false); setIsTagsView(false); setIsAboutView(false)
       setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
     if (path === '/tags' || hash === '#/tags') {
-      setIsTagsView(true); setIsExploreView(false); setIsAdminView(false)
+      setIsTagsView(true); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
       setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
@@ -714,13 +735,13 @@ export default function App() {
     if (tagMatch) {
       setSelectedTag(decodeURIComponent(tagMatch[1]))
       setSelectedSub(null); setSelectedPost(null); setProfileUser(null)
-      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
       return
     }
     const dMatch = path.match(/^\/d\/([^/]+)/) || hash.match(/^#\/d\/([^/]+)/)
     if (dMatch) {
       setSelectedSub(dMatch[1]); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
-      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
       return
     }
 
@@ -736,6 +757,7 @@ export default function App() {
           setIsTagsView(false)
           setIsExploreView(false)
           setIsAdminView(false)
+          setIsAboutView(false)
         }
       }).catch(() => {})
       return
@@ -750,6 +772,7 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
       return
     }
 
@@ -761,14 +784,19 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
+      setIsAboutView(false)
     }
   }, [])
 
   useEffect(() => {
-    syncRouteFromUrl()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) syncRouteFromUrl()
+    })
     window.addEventListener('popstate', syncRouteFromUrl)
     window.addEventListener('hashchange', syncRouteFromUrl)
     return () => {
+      active = false
       window.removeEventListener('popstate', syncRouteFromUrl)
       window.removeEventListener('hashchange', syncRouteFromUrl)
     }
@@ -961,8 +989,12 @@ export default function App() {
   }
 
   const [visibleCount, setVisibleCount] = useState(20)
-
-  useEffect(() => { setVisibleCount(20) }, [selectedSub, sortBy, sortDesc, deferredSearch])
+  const feedResetKey = `${selectedSub || ''}|${sortBy}|${sortDesc}|${deferredSearch}`
+  const [prevFeedResetKey, setPrevFeedResetKey] = useState(feedResetKey)
+  if (feedResetKey !== prevFeedResetKey) {
+    setPrevFeedResetKey(feedResetKey)
+    setVisibleCount(20)
+  }
 
   const displayPosts = posts
 
@@ -972,10 +1004,7 @@ export default function App() {
   }, [subreddits, selectedSub, selectedSubDetail])
 
   useEffect(() => {
-    if (!selectedSub) {
-      setSelectedSubDetail(null)
-      return
-    }
+    if (!selectedSub) return
     let active = true
     fetch(`${API}/subreddits/${selectedSub}`, { headers: { ...bearer() } })
       .then(async (res) => {
@@ -1027,7 +1056,11 @@ export default function App() {
   }, [user, selectedSub, isSelectedSubModerator])
 
   useEffect(() => {
-    refreshPendingSubCount()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) refreshPendingSubCount()
+    })
+    return () => { active = false }
   }, [refreshPendingSubCount])
 
   const handleOpenCreatePost = () => {
@@ -1101,7 +1134,13 @@ export default function App() {
 
       <nav className="navbar">
         <div className="nav-brand-group">
-          <button className="mobile-menu-btn" onClick={()=>setMobileMenuOpen(s=>!s)}>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={()=>setMobileMenuOpen(s=>!s)}
+            aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
+          >
             <Layers size={18} />
           </button>
           <button className="brand" onClick={navHome}><div className="logo-mark"><Layers size={15} strokeWidth={2.5}/></div><span className="logo-word">DevShare</span></button>
@@ -1109,12 +1148,21 @@ export default function App() {
         <div className="search-wrap">
           <Search size={14} className="s-icon"/>
           <input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search posts or #tags…"/>
-          {searchQuery&&<button className="s-clear" onClick={()=>setSearchQuery('')}><X size={12}/></button>}
+          {searchQuery&&<button type="button" className="s-clear" onClick={()=>setSearchQuery('')} aria-label="Clear search"><X size={12}/></button>}
         </div>
         <div className="nav-actions">
-          <button className="icon-btn" onClick={()=>setIsDark(d=>!d)}>{isDark?<Sun size={18}/>:<Moon size={18}/>}</button>
+          <button
+            type="button"
+            className={`icon-btn mobile-search-btn ${mobileSearchOpen ? 'active' : ''}`}
+            onClick={()=>setMobileSearchOpen(s=>!s)}
+            aria-label="Toggle search"
+            aria-expanded={mobileSearchOpen}
+          >
+            {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
+          </button>
+          <button type="button" className="icon-btn" onClick={()=>setIsDark(d=>!d)} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>{isDark?<Sun size={18}/>:<Moon size={18}/>}</button>
           <div className="notif-wrap" style={{position:'relative'}}>
-            <button className="icon-btn" onClick={()=>{if(!user)setShowAuth(true); else setShowNotifs(s=>!s)}}>
+            <button type="button" className="icon-btn" aria-label="Notifications" onClick={()=>{if(!user)setShowAuth(true); else setShowNotifs(s=>!s)}}>
               <Bell size={18}/>
               {notifications.filter(n=>!n.isRead).length > 0 && <span className="notif-badge">{notifications.filter(n=>!n.isRead).length}</span>}
             </button>
@@ -1253,13 +1301,33 @@ export default function App() {
         </div>
       </nav>
 
+      {mobileSearchOpen && (
+        <div className="mobile-search-bar">
+          <div className="mobile-search-inner">
+            <Search size={15} className="s-icon" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search posts or #tags…"
+              autoFocus
+            />
+            {searchQuery && (
+              <button type="button" className="s-clear" onClick={() => setSearchQuery('')} aria-label="Clear search">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className={`body-grid ${leftCollapsed?'left-collapsed':''}`}>
-        {mobileMenuOpen && <div className="modal-backdrop" style={{zIndex:99}} onClick={()=>setMobileMenuOpen(false)}/>}
+        {mobileMenuOpen && <div className="modal-backdrop mobile-drawer-backdrop" style={{zIndex:240}} onClick={()=>setMobileMenuOpen(false)}/>}
         <aside className={`sidebar-left ${leftCollapsed?'collapsed':''} ${mobileMenuOpen?'open':''}`}>
           <button className="collapse-btn" onClick={()=>setLeftCollapsed(c=>!c)} title={leftCollapsed?'Expand sidebar':'Collapse sidebar'}>
             {leftCollapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}
           </button>
-          {!leftCollapsed && (
+          {(!leftCollapsed || mobileMenuOpen) && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
               <button className={`side-link ${!selectedSub && !selectedTag && !profileUser && !isExploreView && !isTagsView && !isAdminView && !isAboutView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
