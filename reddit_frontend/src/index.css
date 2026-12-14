@@ -1,2 +1,1 @@
-/* Base resets and font imports - theme variables are managed in App.css */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+/* Base resets - fonts and theme variables are loaded via index.html and App.css */
