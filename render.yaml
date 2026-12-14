@@ -40,7 +40,7 @@ services:
       - key: BOT_CRON_SECRET
         generateValue: true
       - key: EMBEDDING_SERVICE_URL
-        value: https://devshare-ai-service.onrender.com
+        sync: false
       # Set both in the Render dashboard if using external search_service (never commit values)
       - key: SEARCH_SERVICE_URL
         sync: false
@@ -61,19 +61,3 @@ services:
     envVars:
       - key: VITE_API_URL
         value: https://devshare-backend.onrender.com
-
-  # 3. AI Embedding Service (BGE-M3 — requires >=4GB RAM; Render Free 512MB will OOM)
-  - type: web
-    name: devshare-ai-service
-    runtime: python
-    plan: standard
-    region: oregon
-    rootDir: embedding_service
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
-    envVars:
-      - key: BGE_M3_MODEL
-        value: BAAI/bge-m3
-      - key: BGE_M3_FP16
-        value: "false"
