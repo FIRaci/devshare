@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast, { Toaster } from 'react-hot-toast'
-import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check, Info } from 'lucide-react'
+import { Search, Plus, MessageSquare, ArrowBigUp, ArrowBigDown, Share2, Bookmark, Home, TrendingUp, LayoutGrid, Moon, Sun, Bell, X, ArrowLeft, Send, Clock, Flame, Award, Layers, ChevronDown, ChevronRight, LogIn, PanelLeftClose, PanelLeftOpen, Edit3, Settings as SettingsIcon, Shield, Users, Crown, ArrowUpDown, Compass, Hash, Flag, Star, ClipboardCheck, Lock, BookOpen, UserPlus, Check, Info } from 'lucide-react'
 import { useAuth } from './AuthContext'
 import AuthPage from './AuthPage'
 import ProfilePage from './ProfilePage'
@@ -14,7 +14,6 @@ import CreateCommunityModal from './create-community-modal'
 import SubSettingsModal from './sub-settings-modal'
 import JoinCommunityModal from './join-community-modal'
 import ActionModal from './action-modal'
-import ConfirmModal from './confirm-modal'
 import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import AccountSettingsModal from './account-settings-modal'
@@ -139,7 +138,6 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
               {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
                 <CommentComposer
                   autoExpand
-                  confirmDiscard
                   initialContent={replyPingPrefix}
                   onSubmit={submitReply}
                   onCancel={()=>setShowReply(false)}
@@ -160,22 +158,14 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
 const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post, setPost] = useState(init)
-  const [prevInit, setPrevInit] = useState(init)
-  if (init !== prevInit) {
-    setPrevInit(init)
-    setPost(init)
-  }
-  const invalidateCache = (nextBookmarks) => {
+  useEffect(() => { setPost(init) }, [init])
+  const invalidateCache = () => {
     const cached = sessionStorage.getItem('ds:posts')
     if (cached) {
-      try {
-        const posts = JSON.parse(cached)
-        const idx = posts.findIndex(p => p.id === post.id)
-        if (idx !== -1) posts[idx] = { ...posts[idx], bookmarks: nextBookmarks }
-        sessionStorage.setItem('ds:posts', JSON.stringify(posts))
-      } catch {
-        // Ignored
-      }
+      const posts = JSON.parse(cached)
+      const idx = posts.findIndex(p => p.id === post.id)
+      if (idx !== -1) posts[idx] = { ...posts[idx], bookmarks: post.bookmarks }
+      sessionStorage.setItem('ds:posts', JSON.stringify(posts))
     }
   }
   const handleVote=async(type)=>{
@@ -188,14 +178,13 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
     if (!user) { onAuthRequired?.(); return }
     const prev = post.bookmarks
     const isSaved = post.bookmarks?.some(b => b.userId === user.id)
-    const nextBookmarks = isSaved ? post.bookmarks.filter(b => b.userId !== user.id) : [...(post.bookmarks||[]), { userId: user.id }]
-    setPost(p => ({ ...p, bookmarks: nextBookmarks }))
+    setPost(p => ({ ...p, bookmarks: isSaved ? p.bookmarks.filter(b => b.userId !== user.id) : [...(p.bookmarks||[]), { userId: user.id }] }))
     try {
       const res = await fetch(`${API}/posts/${post.id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer() } })
       if (!res.ok) throw new Error()
       const data = await res.json()
-      if (data.saved) { toast.success('Saved!'); invalidateCache(nextBookmarks) }
-      else { toast('Removed'); invalidateCache(nextBookmarks) }
+      if (data.saved) { toast.success('Saved!'); invalidateCache() }
+      else { toast('Removed'); invalidateCache() }
     } catch { setPost(p => ({ ...p, bookmarks: prev })); toast.error('Failed to save') }
   }
 
@@ -244,16 +233,10 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
-  const [prevInit, setPrevInit] = useState(init)
-  if (init !== prevInit) {
-    setPrevInit(init)
-    setPost(init)
-  }
+  useEffect(() => { setPost(init) }, [init])
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
   const [comments,setComments]=useState([])
   const [commentSort, setCommentSort] = useState('best')
-  const [commentDraftDirty, setCommentDraftDirty] = useState(false)
-  const [showLeaveCommentConfirm, setShowLeaveCommentConfirm] = useState(false)
   const fetch2=useCallback(async()=>{try{const r=await fetch(`${API}/comments/post/${post.id}`);if(r.ok)setComments(await r.json())}catch{/* Ignored */}},[post.id])
   const sortedComments = useMemo(() => {
     const list = [...comments]
@@ -283,19 +266,7 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
 
   return (
     <motion.div initial={{opacity:0,x:16}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-16}} className="post-detail-view">
-      <button
-        type="button"
-        className="back-btn"
-        onClick={() => {
-          if (commentDraftDirty) {
-            setShowLeaveCommentConfirm(true)
-            return
-          }
-          onBack(post)
-        }}
-      >
-        <ArrowLeft size={15}/> Back
-      </button>
+      <button className="back-btn" onClick={() => onBack(post)}><ArrowLeft size={15}/> Back</button>
       <div className="post-card detail-card">
         <VoteButtons votes={post.votes} onVote={handleVote} onAuthRequired={onAuthRequired}/>
         <div className="post-body">
@@ -353,29 +324,13 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
         </div>
         {!user
           ? <div className="auth-prompt" onClick={onAuthRequired}><LogIn size={16}/> Log in to comment and vote</div>
-          : <CommentComposer onSubmit={submitComment} onDirtyChange={setCommentDraftDirty} />
+          : <CommentComposer onSubmit={submitComment} />
         }
         {sortedComments.length===0
           ?<div className="empty-comments"><MessageSquare size={34}/><p>No comments yet.</p></div>
           :<div className="comment-list">{sortedComments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>
         }
       </div>
-      {showLeaveCommentConfirm && (
-        <ConfirmModal
-          dialog={{
-            title: 'Discard comment?',
-            message: 'You have an unsaved comment draft on this post. Are you sure you want to leave and discard it?',
-            confirmLabel: 'Discard & Leave',
-            cancelLabel: 'Keep Writing',
-            tone: 'danger',
-            onConfirm: () => {
-              setCommentDraftDirty(false)
-              onBack(post)
-            },
-          }}
-          onClose={() => setShowLeaveCommentConfirm(false)}
-        />
-      )}
     </motion.div>
   )
 }
@@ -460,11 +415,22 @@ export default function App() {
   const [sortBy,setSortBy]=useState(() => user?.defaultFeedSort || 'new')
   const [sortDesc,setSortDesc]=useState(true)
   const [searchQuery,setSearchQuery]=useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const postsAbortRef = useRef(null)
+  const postsReqIdRef = useRef(0)
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim()
+    if (!trimmed) {
+      setDebouncedSearch('')
+      return undefined
+    }
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), 350)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
   const [leftCollapsed,setLeftCollapsed]=useState(false)
   const [mobileMenuOpen, setMobileMenuOpen]=useState(false)
-  const [mobileSearchOpen, setMobileSearchOpen]=useState(false)
   const [actionModal,setActionModal]=useState(null) // { type: 'REPORT'|'DELETE'|'NOTE'|..., post }
-  const [confirmDialog, setConfirmDialog] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
@@ -503,32 +469,43 @@ export default function App() {
   }, [fetchNotifs, user])
 
   const fetchPosts = useCallback(async (showLoader = false) => {
+    postsAbortRef.current?.abort()
+    const controller = new AbortController()
+    postsAbortRef.current = controller
+    const reqId = ++postsReqIdRef.current
+
     if (showLoader) setFeedLoading(true)
     try {
       const order = sortDesc ? 'desc' : 'asc'
       const params = new URLSearchParams()
       params.set('sort', sortBy)
       params.set('order', order)
-      if (deferredSearch.trim()) params.set('q', deferredSearch.trim())
+      if (debouncedSearch) params.set('q', debouncedSearch)
       if (selectedSub) params.set('subreddit', selectedSub)
       if (selectedTag) params.set('tag', selectedTag)
 
-      const authHeaders = user ? bearer() : {}
-      const res = await fetch(`${API}/posts?${params.toString()}`, { headers: { ...authHeaders } })
+      const res = await fetch(`${API}/posts?${params.toString()}`, {
+        headers: { ...bearer() },
+        signal: controller.signal
+      })
+      if (reqId !== postsReqIdRef.current) return
       if (res.ok) {
         const data = await res.json()
+        if (reqId !== postsReqIdRef.current) return
         setPosts(data)
-        if (!selectedSub && !selectedTag && !deferredSearch.trim() && sortBy === 'new' && sortDesc) {
+        if (!selectedSub && !selectedTag && !debouncedSearch && sortBy === 'new' && sortDesc) {
           sessionStorage.setItem('ds:posts', JSON.stringify(data))
         }
       }
-    } catch {
-      // Ignored
+    } catch (err) {
+      if (err?.name === 'AbortError') return
     } finally {
-      setFeedLoading(false)
-      setLoading(false)
+      if (reqId === postsReqIdRef.current) {
+        setFeedLoading(false)
+        setLoading(false)
+      }
     }
-  }, [selectedSub, selectedTag, sortBy, sortDesc, deferredSearch, user])
+  }, [selectedSub, selectedTag, sortBy, sortDesc, debouncedSearch, user])
 
   const fetchAll = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true)
@@ -585,17 +562,11 @@ export default function App() {
 
   // Refresh posts when sort, direction, or search changes
   useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) fetchPosts(true)
-    })
-    return () => { active = false }
+    fetchPosts(true)
   }, [fetchPosts])
 
   const navigateTo = useCallback((url, stateUpdateFn) => {
     window.history.pushState(null, '', url)
-    setMobileMenuOpen(false)
-    setMobileSearchOpen(false)
     stateUpdateFn?.()
   }, [])
 
@@ -753,12 +724,12 @@ export default function App() {
       return
     }
     if (path === '/explore' || hash === '#/explore') {
-      setIsExploreView(true); setIsAdminView(false); setIsTagsView(false); setIsAboutView(false)
+      setIsExploreView(true); setIsAdminView(false); setIsTagsView(false)
       setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
     if (path === '/tags' || hash === '#/tags') {
-      setIsTagsView(true); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
+      setIsTagsView(true); setIsExploreView(false); setIsAdminView(false)
       setSelectedSub(null); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
       return
     }
@@ -766,13 +737,13 @@ export default function App() {
     if (tagMatch) {
       setSelectedTag(decodeURIComponent(tagMatch[1]))
       setSelectedSub(null); setSelectedPost(null); setProfileUser(null)
-      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
       return
     }
     const dMatch = path.match(/^\/d\/([^/]+)/) || hash.match(/^#\/d\/([^/]+)/)
     if (dMatch) {
       setSelectedSub(dMatch[1]); setSelectedTag(null); setSelectedPost(null); setProfileUser(null)
-      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false); setIsAboutView(false)
+      setIsTagsView(false); setIsExploreView(false); setIsAdminView(false)
       return
     }
 
@@ -788,7 +759,6 @@ export default function App() {
           setIsTagsView(false)
           setIsExploreView(false)
           setIsAdminView(false)
-          setIsAboutView(false)
         }
       }).catch(() => {})
       return
@@ -803,7 +773,6 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
-      setIsAboutView(false)
       return
     }
 
@@ -815,62 +784,18 @@ export default function App() {
       setIsTagsView(false)
       setIsExploreView(false)
       setIsAdminView(false)
-      setIsAboutView(false)
     }
   }, [])
 
   useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) syncRouteFromUrl()
-    })
+    syncRouteFromUrl()
     window.addEventListener('popstate', syncRouteFromUrl)
     window.addEventListener('hashchange', syncRouteFromUrl)
     return () => {
-      active = false
       window.removeEventListener('popstate', syncRouteFromUrl)
       window.removeEventListener('hashchange', syncRouteFromUrl)
     }
   }, [syncRouteFromUrl])
-
-  const leaveCommunity = async (n, sub) => {
-    const prev = new Set(joinedSubs);
-    const nx = new Set(prev);
-    nx.delete(n);
-    setJoinedSubs(nx);
-    const oldSubs = user?.subscriptions || [];
-    updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
-    try {
-      const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
-      if (!res.ok) throw new Error();
-      toast(`Left d/${n}`);
-      fetchAll();
-    } catch {
-      setJoinedSubs(prev);
-      updateUser({ subscriptions: oldSubs });
-      toast.error('Failed to leave community');
-    }
-  }
-
-  const withdrawJoinRequest = async (n) => {
-    const prevPend = new Set(pendingJoinSubs);
-    const nxPend = new Set(prevPend);
-    nxPend.delete(n);
-    setPendingJoinSubs(nxPend);
-    try {
-      const res = await fetch(`${API}/subreddits/${n}/join`, {
-        method: 'POST',
-        headers: { ...bearerJson() },
-        body: JSON.stringify({ cancelRequest: true })
-      });
-      if (!res.ok) throw new Error();
-      toast(`Withdrew join application for d/${n}`);
-      fetchAll(false);
-    } catch {
-      setPendingJoinSubs(prevPend);
-      toast.error('Failed to withdraw application');
-    }
-  }
 
   const toggleJoin = async (n, joinPayload = null) => {
     if (!user) { setShowAuth(true); return; }
@@ -878,24 +803,43 @@ export default function App() {
     if (!sub) return;
 
     if (joinedSubs.has(n)) {
-      setConfirmDialog({
-        title: `Leave d/${n}?`,
-        message: `Are you sure you want to leave d/${n}? You will need to join again before posting in this community.`,
-        confirmLabel: 'Leave Community',
-        tone: 'danger',
-        onConfirm: () => leaveCommunity(n, sub),
-      });
+      const prev = new Set(joinedSubs);
+      const nx = new Set(prev);
+      nx.delete(n);
+      setJoinedSubs(nx);
+      const oldSubs = user.subscriptions || [];
+      updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
+      try {
+        const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
+        if (!res.ok) throw new Error();
+        toast(`Left d/${n}`);
+        fetchAll();
+      } catch {
+        setJoinedSubs(prev);
+        updateUser({ subscriptions: oldSubs });
+        toast.error('Failed to leave community');
+      }
       return;
     }
 
     if (pendingJoinSubs.has(n)) {
-      setConfirmDialog({
-        title: `Withdraw application to d/${n}?`,
-        message: `Are you sure you want to cancel your pending join request for d/${n}?`,
-        confirmLabel: 'Withdraw Request',
-        tone: 'warning',
-        onConfirm: () => withdrawJoinRequest(n),
-      });
+      const prevPend = new Set(pendingJoinSubs);
+      const nxPend = new Set(prevPend);
+      nxPend.delete(n);
+      setPendingJoinSubs(nxPend);
+      try {
+        const res = await fetch(`${API}/subreddits/${n}/join`, {
+          method: 'POST',
+          headers: { ...bearerJson() },
+          body: JSON.stringify({ cancelRequest: true })
+        });
+        if (!res.ok) throw new Error();
+        toast(`Withdrew join application for d/${n}`);
+        fetchAll(false);
+      } catch {
+        setPendingJoinSubs(prevPend);
+        toast.error('Failed to withdraw application');
+      }
       return;
     }
 
@@ -938,7 +882,8 @@ export default function App() {
     }
   }
 
-  const executeToggleFavorite = async (n) => {
+  const toggleFavorite = async (n) => {
+    if (!user) { setShowAuth(true); return; }
     const prev = new Set(favoriteSubs);
     const nx = new Set(prev);
     if (nx.has(n)) nx.delete(n); else nx.add(n);
@@ -952,21 +897,6 @@ export default function App() {
       setFavoriteSubs(prev);
       toast.error('Failed to update favorite');
     }
-  }
-
-  const toggleFavorite = async (n) => {
-    if (!user) { setShowAuth(true); return; }
-    if (favoriteSubs.has(n)) {
-      setConfirmDialog({
-        title: `Remove d/${n} from Favorites?`,
-        message: `Are you sure you want to remove d/${n} from your favorites list?`,
-        confirmLabel: 'Remove Favorite',
-        tone: 'warning',
-        onConfirm: () => executeToggleFavorite(n),
-      });
-      return;
-    }
-    await executeToggleFavorite(n);
   }
 
   const ownedSubs = useMemo(
@@ -1020,12 +950,8 @@ export default function App() {
   }
 
   const [visibleCount, setVisibleCount] = useState(20)
-  const feedResetKey = `${selectedSub || ''}|${sortBy}|${sortDesc}|${deferredSearch}`
-  const [prevFeedResetKey, setPrevFeedResetKey] = useState(feedResetKey)
-  if (feedResetKey !== prevFeedResetKey) {
-    setPrevFeedResetKey(feedResetKey)
-    setVisibleCount(20)
-  }
+
+  useEffect(() => { setVisibleCount(20) }, [selectedSub, sortBy, sortDesc, deferredSearch])
 
   const displayPosts = posts
 
@@ -1035,7 +961,10 @@ export default function App() {
   }, [subreddits, selectedSub, selectedSubDetail])
 
   useEffect(() => {
-    if (!selectedSub) return
+    if (!selectedSub) {
+      setSelectedSubDetail(null)
+      return
+    }
     let active = true
     fetch(`${API}/subreddits/${selectedSub}`, { headers: { ...bearer() } })
       .then(async (res) => {
@@ -1087,11 +1016,7 @@ export default function App() {
   }, [user, selectedSub, isSelectedSubModerator])
 
   useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) refreshPendingSubCount()
-    })
-    return () => { active = false }
+    refreshPendingSubCount()
   }, [refreshPendingSubCount])
 
   const handleOpenCreatePost = () => {
@@ -1165,13 +1090,7 @@ export default function App() {
 
       <nav className="navbar">
         <div className="nav-brand-group">
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            onClick={()=>setMobileMenuOpen(s=>!s)}
-            aria-label="Toggle navigation menu"
-            aria-expanded={mobileMenuOpen}
-          >
+          <button className="mobile-menu-btn" onClick={()=>setMobileMenuOpen(s=>!s)}>
             <Layers size={18} />
           </button>
           <button className="brand" onClick={navHome}><div className="logo-mark"><Layers size={15} strokeWidth={2.5}/></div><span className="logo-word">DevShare</span></button>
@@ -1179,21 +1098,12 @@ export default function App() {
         <div className="search-wrap">
           <Search size={14} className="s-icon"/>
           <input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search posts or #tags…"/>
-          {searchQuery&&<button type="button" className="s-clear" onClick={()=>setSearchQuery('')} aria-label="Clear search"><X size={12}/></button>}
+          {searchQuery&&<button className="s-clear" onClick={()=>setSearchQuery('')}><X size={12}/></button>}
         </div>
         <div className="nav-actions">
-          <button
-            type="button"
-            className={`icon-btn mobile-search-btn ${mobileSearchOpen ? 'active' : ''}`}
-            onClick={()=>setMobileSearchOpen(s=>!s)}
-            aria-label="Toggle search"
-            aria-expanded={mobileSearchOpen}
-          >
-            {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
-          </button>
-          <button type="button" className="icon-btn" onClick={()=>setIsDark(d=>!d)} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>{isDark?<Sun size={18}/>:<Moon size={18}/>}</button>
+          <button className="icon-btn" onClick={()=>setIsDark(d=>!d)}>{isDark?<Sun size={18}/>:<Moon size={18}/>}</button>
           <div className="notif-wrap" style={{position:'relative'}}>
-            <button type="button" className="icon-btn" aria-label="Notifications" onClick={()=>{if(!user)setShowAuth(true); else setShowNotifs(s=>!s)}}>
+            <button className="icon-btn" onClick={()=>{if(!user)setShowAuth(true); else setShowNotifs(s=>!s)}}>
               <Bell size={18}/>
               {notifications.filter(n=>!n.isRead).length > 0 && <span className="notif-badge">{notifications.filter(n=>!n.isRead).length}</span>}
             </button>
@@ -1332,33 +1242,13 @@ export default function App() {
         </div>
       </nav>
 
-      {mobileSearchOpen && (
-        <div className="mobile-search-bar">
-          <div className="mobile-search-inner">
-            <Search size={15} className="s-icon" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search posts or #tags…"
-              autoFocus
-            />
-            {searchQuery && (
-              <button type="button" className="s-clear" onClick={() => setSearchQuery('')} aria-label="Clear search">
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       <div className={`body-grid ${leftCollapsed?'left-collapsed':''}`}>
-        {mobileMenuOpen && <div className="modal-backdrop mobile-drawer-backdrop" style={{zIndex:240}} onClick={()=>setMobileMenuOpen(false)}/>}
+        {mobileMenuOpen && <div className="modal-backdrop" style={{zIndex:99}} onClick={()=>setMobileMenuOpen(false)}/>}
         <aside className={`sidebar-left ${leftCollapsed?'collapsed':''} ${mobileMenuOpen?'open':''}`}>
           <button className="collapse-btn" onClick={()=>setLeftCollapsed(c=>!c)} title={leftCollapsed?'Expand sidebar':'Collapse sidebar'}>
             {leftCollapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}
           </button>
-          {(!leftCollapsed || mobileMenuOpen) && (
+          {!leftCollapsed && (
             <nav className="side-nav">
               <p className="side-label">FEEDS</p>
               <button className={`side-link ${!selectedSub && !selectedTag && !profileUser && !isExploreView && !isTagsView && !isAdminView && !isAboutView ? 'active' : ''}`} onClick={navHome}><Home size={16}/> Home</button>
@@ -1757,17 +1647,10 @@ export default function App() {
         )}
         {actionModal && (
           <ActionModal
-            key={`action-modal-${actionModal.type}-${actionModal.post?.id || actionModal.post?.name || 'item'}`}
+            key="action-modal"
             action={actionModal}
             onClose={() => setActionModal(null)}
             onSuccess={handleActionSuccess}
-          />
-        )}
-        {confirmDialog && (
-          <ConfirmModal
-            key="confirm-modal"
-            dialog={confirmDialog}
-            onClose={() => setConfirmDialog(null)}
           />
         )}
       </AnimatePresence>
