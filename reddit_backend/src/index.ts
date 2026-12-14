@@ -14,6 +14,7 @@ import { db } from "./db";
 import { authMiddleware } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
 import { ensureDefaultSeed } from "./bootstrap-seed";
+import { ensureFullTextSearch } from "./utils/pg-fulltext-search";
 import { startBotScheduler } from "./bots/bot-scheduler";
 
 const app = express();
@@ -95,6 +96,7 @@ app.listen(port, host, () => {
 
 db.$connect().then(async () => {
   console.log("Database connected");
+  void ensureFullTextSearch();
   try {
     await ensureDefaultSeed();
     console.log("Default admin, bot personas, and rich catalog verified");

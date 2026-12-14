@@ -1,6 +1,6 @@
 import { getTop50Bm25Candidates } from "./bm25-search";
-import { embedText } from "./embedding-client";
-import { searchRemote } from "./search-client";
+import { embedText, isEmbeddingConfigured } from "./embedding-client";
+import { searchFullText } from "./pg-fulltext-search";
 import { scoreCandidatesByVector } from "./vector-db";
 
 export interface HybridSearchResult {
@@ -10,22 +10,24 @@ export interface HybridSearchResult {
 }
 
 /**
- * Two-stage hybrid search:
- * 1. BM25 retrieves top 50 candidates.
- * 2. BGE-M3 embeds the query and reranks the top 50 by cosine similarity (top-to-bottom).
- *    Falls back to BM25 order if the embedding service is unavailable.
+ * Search pipeline:
+ * 1. Postgres full-text (accent-insensitive, prefix, typo-tolerant) retrieves the top 50;
+ *    falls back to the in-memory BM25 index if the extensions are unavailable.
+ * 2. Only when an embedding provider is configured (CF_* or EMBEDDING_SERVICE_URL), BGE-M3
+ *    reranks the candidates by cosine similarity. Otherwise the text-search order is final.
  */
 export async function searchPostIdsHybrid(
   query: string,
   filters?: { subreddit?: string; tag?: string; visiblePrivateSubIds?: Set<string>; includeAllPrivate?: boolean }
 ): Promise<HybridSearchResult[]> {
-  const remoteResults = await searchRemote(query, filters);
-  if (remoteResults !== null) {
-    return remoteResults;
-  }
-
-  const candidates = await getTop50Bm25Candidates(query, filters);
+  const fts = await searchFullText(query, filters);
+  const candidates = fts
+    ? fts.map((c) => ({ postId: c.postId, bm25Score: c.score }))
+    : await getTop50Bm25Candidates(query, filters);
   if (candidates.length === 0) return [];
+  if (!isEmbeddingConfigured()) {
+    return candidates.map((c) => ({ postId: c.postId, bm25Score: c.bm25Score, vectorSimilarity: null }));
+  }
 
   const queryVector = await embedText(query);
   if (!queryVector) {

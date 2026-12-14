@@ -26,11 +26,13 @@ let cachedAvgDl = 1;
 let lastBuiltAt = 0;
 
 /**
- * Tokenizes text into lowercase Unicode word/number tokens.
+ * Tokenizes text into lowercase Unicode word/number tokens with diacritics folded
+ * (so "hoc" matches "học"; "đ" -> "d").
  */
 export function tokenize(text: string): string[] {
   if (!text) return [];
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const folded = text.toLowerCase().normalize("NFD").replace(/\p{M}+/gu, "").replace(/đ/g, "d");
+  return folded.match(/[\p{L}\p{N}]+/gu) || [];
 }
 
 /**
@@ -129,9 +131,21 @@ export async function getTop50Bm25Candidates(
 
     let score = 0;
     for (const term of queryTokens) {
-      const termFreq = doc.tf.get(term);
+      let termFreq = doc.tf.get(term);
+      let matched = term;
+      let weight = 1;
+      // Prefix fallback ("reac" -> "react", "react" -> "reactjs") at half weight
+      if (!termFreq && term.length >= 3) {
+        for (const [docTerm, count] of doc.tf) {
+          if (docTerm.startsWith(term) && count > (termFreq || 0)) {
+            termFreq = count;
+            matched = docTerm;
+            weight = 0.5;
+          }
+        }
+      }
       if (!termFreq) continue;
-      const idf = cachedIdf.get(term) || 0;
+      const idf = (cachedIdf.get(matched) || 0) * weight;
       const denom = termFreq + K1 * (1 - B + B * (doc.length / cachedAvgDl));
       score += idf * ((termFreq * (K1 + 1)) / denom);
     }

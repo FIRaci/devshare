@@ -41,11 +41,6 @@ services:
         generateValue: true
       - key: EMBEDDING_SERVICE_URL
         sync: false
-      # Set both in the Render dashboard if using external search_service (never commit values)
-      - key: SEARCH_SERVICE_URL
-        sync: false
-      - key: SEARCH_API_KEY
-        sync: false
 
   # 2. Frontend Static Site (React + Vite)
   - type: web
