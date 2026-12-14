@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import CommentComposer from './CommentComposer'
+import ConfirmModal from './confirm-modal'
 import { ReportFormPanel } from './report-form-panel'
 import { REPORT_REASON_OPTIONS } from './report-reasons'
 import { getToken } from './api'
@@ -20,14 +21,24 @@ const ActionModal = React.memo(function ActionModal({
   const [attachments] = useState(type === 'EDIT_COMMENT' ? (post?.attachments || []) : [])
   const [selectedReasons, setSelectedReasons] = useState([])
   const [submitting, setSubmitting] = useState(false)
+  const [editDirty, setEditDirty] = useState(false)
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
+
+  const requestClose = React.useCallback(() => {
+    if (type === 'EDIT_COMMENT' && editDirty && !submitting) {
+      setShowDiscardConfirm(true)
+      return
+    }
+    onClose()
+  }, [type, editDirty, submitting, onClose])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !showDiscardConfirm) requestClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [requestClose, showDiscardConfirm])
 
   if (!action || !type) return null
 
@@ -150,7 +161,7 @@ const ActionModal = React.memo(function ActionModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-      onClick={onClose}
+      onClick={requestClose}
     >
       <motion.div
         className="modal"
@@ -163,7 +174,7 @@ const ActionModal = React.memo(function ActionModal({
       >
         <div className="modal-head">
           <h3>{getTitle()}</h3>
-          <button type="button" onClick={onClose} aria-label="Close dialog">
+          <button type="button" onClick={requestClose} aria-label="Close dialog">
             <X size={18} />
           </button>
         </div>
@@ -184,7 +195,8 @@ const ActionModal = React.memo(function ActionModal({
           ) : type === 'EDIT_COMMENT' ? (
             <CommentComposer
               onSubmit={handleEditCommentSubmit}
-              onCancel={onClose}
+              onCancel={requestClose}
+              onDirtyChange={setEditDirty}
               initialContent={text}
               initialAttachments={attachments}
               submitLabel="Save"
@@ -220,6 +232,19 @@ const ActionModal = React.memo(function ActionModal({
           </div>
         )}
       </motion.div>
+      {showDiscardConfirm && (
+        <ConfirmModal
+          dialog={{
+            title: 'Discard comment edits?',
+            message: 'You have unsaved changes to this comment. Do you want to discard them or keep editing?',
+            confirmLabel: 'Discard Changes',
+            cancelLabel: 'Keep Editing',
+            tone: 'danger',
+            onConfirm: onClose,
+          }}
+          onClose={() => setShowDiscardConfirm(false)}
+        />
+      )}
     </motion.div>
   )
 })

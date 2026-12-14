@@ -7,6 +7,7 @@ import CodeInsertModal from './code-insert-modal'
 import { RichTextCellEditor } from './rich-text-cell-editor'
 import { CommentFormatToolbar } from './comment-format-toolbar'
 import { compressImageIfNeeded } from './image-compress-helper'
+import ConfirmModal from './confirm-modal'
 import { getToken } from './api'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -20,7 +21,9 @@ export default function CommentComposer({
   initialAttachments = [],
   submitLabel = 'Comment',
   submitting: externalSubmitting,
-  autoExpand = false
+  autoExpand = false,
+  confirmDiscard = false,
+  onDirtyChange
 }) {
   const [content, setContent] = useState(initialContent)
   const [attachments, setAttachments] = useState(initialAttachments)
@@ -32,6 +35,7 @@ export default function CommentComposer({
   const [isDragging, setIsDragging] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [showCodeModal, setShowCodeModal] = useState(false)
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
   const [formatState, setFormatState] = useState({})
 
   const richEditorRef = useRef(null)
@@ -144,6 +148,23 @@ export default function CommentComposer({
       e.preventDefault()
       handleSubmit()
     }
+  }
+
+  const isDirty =
+    content !== initialContent ||
+    attachments.length !== initialAttachments.length ||
+    attachments.some((a, i) => a.url !== initialAttachments[i]?.url || Boolean(a.tempId))
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
+  const handleCancelClick = () => {
+    if (confirmDiscard && isDirty) {
+      setShowDiscardConfirm(true)
+      return
+    }
+    onCancel?.()
   }
 
   useEffect(() => {
@@ -266,7 +287,7 @@ export default function CommentComposer({
           {uploadingCount > 0 && <span className="comment-uploading">Uploading ({uploadingCount})...</span>}
         </div>
         <div className="comment-composer-submit">
-          {onCancel && <button type="button" className="comment-cancel-btn" onClick={onCancel}>Cancel</button>}
+          {onCancel && <button type="button" className="comment-cancel-btn" onClick={handleCancelClick}>Cancel</button>}
           <span className="char-count">{content.length}</span>
           <button type="button" className="comment-submit-btn" disabled={isSubmitting || uploadingCount > 0 || !hasContent} onClick={handleSubmit}>
             <Send size={13} />{isSubmitting ? '…' : submitLabel}
@@ -279,6 +300,19 @@ export default function CommentComposer({
         onClose={() => setShowCodeModal(false)}
         onInsert={handleInsertCodeSnippet}
       />
+      {showDiscardConfirm && (
+        <ConfirmModal
+          dialog={{
+            title: 'Discard reply?',
+            message: 'You have unsaved changes. Are you sure you want to discard this reply?',
+            confirmLabel: 'Discard',
+            cancelLabel: 'Keep Editing',
+            tone: 'danger',
+            onConfirm: () => onCancel?.(),
+          }}
+          onClose={() => setShowDiscardConfirm(false)}
+        />
+      )}
     </div>
   )
 }

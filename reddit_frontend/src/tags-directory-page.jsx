@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Hash, Search, FileText, Users } from 'lucide-react'
+import { Hash, Search, FileText, Users, Flame, Clock, X } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
 
@@ -10,6 +10,7 @@ export const TagsDirectoryPage = React.memo(function TagsDirectoryPage({ onSelec
   const [tags, setTags] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('')
+  const [sortBy, setSortBy] = useState('hot')
 
   useEffect(() => {
     let active = true
@@ -27,9 +28,18 @@ export const TagsDirectoryPage = React.memo(function TagsDirectoryPage({ onSelec
 
   const visibleTags = useMemo(() => {
     const q = filter.trim().toLowerCase().replace(/^#/, '')
-    if (!q) return tags
-    return tags.filter(t => t.tag.toLowerCase().includes(q))
-  }, [tags, filter])
+    const filtered = q ? tags.filter(t => t.tag.toLowerCase().includes(q)) : [...tags]
+    if (sortBy === 'new') {
+      return filtered.sort((a, b) => {
+        const diff = new Date(b.latestAt || 0).getTime() - new Date(a.latestAt || 0).getTime()
+        if (diff !== 0) return diff
+        return (b.postCount + b.communityCount) - (a.postCount + a.communityCount)
+      })
+    }
+    return filtered.sort(
+      (a, b) => (b.postCount + b.communityCount) - (a.postCount + a.communityCount) || b.postCount - a.postCount
+    )
+  }, [tags, filter, sortBy])
 
   return (
     <div className="tags-directory-page">
@@ -38,14 +48,46 @@ export const TagsDirectoryPage = React.memo(function TagsDirectoryPage({ onSelec
           <h2><Hash size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Explore Tags</h2>
           <p>Browse topics attached to articles &amp; communities across DevShare. Click any tag to view its posts.</p>
         </div>
-        <div className="tags-dir-search">
-          <Search size={15} />
-          <input
-            type="text"
-            placeholder="Filter tags (e.g. react, typescript)..."
-            value={filter}
-            onChange={e => setFilter(e.target.value)}
-          />
+        <div className="tags-dir-controls">
+          <div className="tags-dir-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="text"
+              aria-label="Filter tags"
+              placeholder="Filter tags (e.g. react, typescript, python)..."
+              value={filter}
+              onChange={e => setFilter(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape' && filter) setFilter('') }}
+            />
+            {filter && (
+              <button
+                type="button"
+                className="tags-dir-clear"
+                onClick={() => setFilter('')}
+                aria-label="Clear tag search"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div className="tags-dir-sort-pills" role="group" aria-label="Sort tags">
+            <button
+              type="button"
+              aria-pressed={sortBy === 'hot'}
+              className={`tags-sort-pill ${sortBy === 'hot' ? 'active' : ''}`}
+              onClick={() => setSortBy('hot')}
+            >
+              <Flame size={13} aria-hidden="true" /> Hot
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortBy === 'new'}
+              className={`tags-sort-pill ${sortBy === 'new' ? 'active' : ''}`}
+              onClick={() => setSortBy('new')}
+            >
+              <Clock size={13} aria-hidden="true" /> Newest
+            </button>
+          </div>
         </div>
       </div>
 

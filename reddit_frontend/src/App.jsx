@@ -139,6 +139,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
               {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
                 <CommentComposer
                   autoExpand
+                  confirmDiscard
                   initialContent={replyPingPrefix}
                   onSubmit={submitReply}
                   onCancel={()=>setShowReply(false)}

@@ -62,28 +62,26 @@ postRoutes.get(
           : { isPrivate: false };
 
     const [posts, subs] = await Promise.all([
-      db.post.findMany({ where: { status: "APPROVED", subreddit: subWhere }, select: { tags: true } }),
-      db.subreddit.findMany({ where: subWhere, select: { tags: true } }),
+      db.post.findMany({ where: { status: "APPROVED", subreddit: subWhere }, select: { tags: true, createdAt: true } }),
+      db.subreddit.findMany({ where: subWhere, select: { tags: true, createdAt: true } }),
     ]);
 
-    const counts = new Map<string, { tag: string; postCount: number; communityCount: number }>();
+    const counts = new Map<string, { tag: string; postCount: number; communityCount: number; latestAt: string }>();
+    const bumpTag = (raw: string, field: "postCount" | "communityCount", createdAt: Date) => {
+      const tag = normalizeTag(raw);
+      if (!tag) return;
+      const ts = createdAt.toISOString();
+      const entry = counts.get(tag) || { tag, postCount: 0, communityCount: 0, latestAt: ts };
+      entry[field] += 1;
+      if (ts > entry.latestAt) entry.latestAt = ts;
+      counts.set(tag, entry);
+    };
+
     for (const p of posts) {
-      for (const raw of p.tags || []) {
-        const tag = normalizeTag(raw);
-        if (!tag) continue;
-        const entry = counts.get(tag) || { tag, postCount: 0, communityCount: 0 };
-        entry.postCount += 1;
-        counts.set(tag, entry);
-      }
+      for (const raw of p.tags || []) bumpTag(raw, "postCount", p.createdAt);
     }
     for (const s of subs) {
-      for (const raw of s.tags || []) {
-        const tag = normalizeTag(raw);
-        if (!tag) continue;
-        const entry = counts.get(tag) || { tag, postCount: 0, communityCount: 0 };
-        entry.communityCount += 1;
-        counts.set(tag, entry);
-      }
+      for (const raw of s.tags || []) bumpTag(raw, "communityCount", s.createdAt);
     }
 
     const list = Array.from(counts.values()).sort(
