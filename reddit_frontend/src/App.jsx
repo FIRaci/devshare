@@ -252,6 +252,8 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
   const isMod = post?.subreddit?.moderators?.some(m => m.id === user?.id) ?? false
   const [comments,setComments]=useState([])
   const [commentSort, setCommentSort] = useState('best')
+  const [commentDraftDirty, setCommentDraftDirty] = useState(false)
+  const [showLeaveCommentConfirm, setShowLeaveCommentConfirm] = useState(false)
   const fetch2=useCallback(async()=>{try{const r=await fetch(`${API}/comments/post/${post.id}`);if(r.ok)setComments(await r.json())}catch{/* Ignored */}},[post.id])
   const sortedComments = useMemo(() => {
     const list = [...comments]
@@ -281,7 +283,19 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
 
   return (
     <motion.div initial={{opacity:0,x:16}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-16}} className="post-detail-view">
-      <button className="back-btn" onClick={() => onBack(post)}><ArrowLeft size={15}/> Back</button>
+      <button
+        type="button"
+        className="back-btn"
+        onClick={() => {
+          if (commentDraftDirty) {
+            setShowLeaveCommentConfirm(true)
+            return
+          }
+          onBack(post)
+        }}
+      >
+        <ArrowLeft size={15}/> Back
+      </button>
       <div className="post-card detail-card">
         <VoteButtons votes={post.votes} onVote={handleVote} onAuthRequired={onAuthRequired}/>
         <div className="post-body">
@@ -339,13 +353,29 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
         </div>
         {!user
           ? <div className="auth-prompt" onClick={onAuthRequired}><LogIn size={16}/> Log in to comment and vote</div>
-          : <CommentComposer onSubmit={submitComment} />
+          : <CommentComposer onSubmit={submitComment} onDirtyChange={setCommentDraftDirty} />
         }
         {sortedComments.length===0
           ?<div className="empty-comments"><MessageSquare size={34}/><p>No comments yet.</p></div>
           :<div className="comment-list">{sortedComments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>
         }
       </div>
+      {showLeaveCommentConfirm && (
+        <ConfirmModal
+          dialog={{
+            title: 'Discard comment?',
+            message: 'You have an unsaved comment draft on this post. Are you sure you want to leave and discard it?',
+            confirmLabel: 'Discard & Leave',
+            cancelLabel: 'Keep Writing',
+            tone: 'danger',
+            onConfirm: () => {
+              setCommentDraftDirty(false)
+              onBack(post)
+            },
+          }}
+          onClose={() => setShowLeaveCommentConfirm(false)}
+        />
+      )}
     </motion.div>
   )
 }

@@ -165,12 +165,23 @@ export default function CommentComposer({
     })
   }, [content, attachments, isDirty, onDirtyChange, onDraftChange])
 
+  const resetAndCollapse = () => {
+    setContent('')
+    setAttachments([])
+    setPreview(false)
+    setShowLinkInput(false)
+    setLinkInput('')
+    setExpanded(false)
+  }
+
   const handleCancelClick = () => {
-    if (confirmDiscard && isDirty) {
+    const shouldConfirm = onCancel ? confirmDiscard : true
+    if (shouldConfirm && isDirty) {
       setShowDiscardConfirm(true)
       return
     }
-    onCancel?.()
+    if (onCancel) onCancel()
+    else resetAndCollapse()
   }
 
   useEffect(() => {
@@ -293,7 +304,7 @@ export default function CommentComposer({
           {uploadingCount > 0 && <span className="comment-uploading">Uploading ({uploadingCount})...</span>}
         </div>
         <div className="comment-composer-submit">
-          {onCancel && <button type="button" className="comment-cancel-btn" onClick={handleCancelClick}>Cancel</button>}
+          <button type="button" className="comment-cancel-btn" onClick={handleCancelClick}>Cancel</button>
           <span className="char-count">{content.length}</span>
           <button type="button" className="comment-submit-btn" disabled={isSubmitting || uploadingCount > 0 || !hasContent} onClick={handleSubmit}>
             <Send size={13} />{isSubmitting ? '…' : submitLabel}
@@ -309,12 +320,17 @@ export default function CommentComposer({
       {showDiscardConfirm && (
         <ConfirmModal
           dialog={{
-            title: 'Discard reply?',
-            message: 'You have unsaved changes. Are you sure you want to discard this reply?',
+            title: onCancel ? 'Discard reply?' : 'Discard comment?',
+            message: onCancel
+              ? 'You have unsaved changes. Are you sure you want to discard this reply?'
+              : 'You have unsaved text in your comment. Are you sure you want to discard it?',
             confirmLabel: 'Discard',
-            cancelLabel: 'Keep Editing',
+            cancelLabel: onCancel ? 'Keep Editing' : 'Keep Writing',
             tone: 'danger',
-            onConfirm: () => onCancel?.(),
+            onConfirm: () => {
+              if (onCancel) onCancel()
+              else resetAndCollapse()
+            },
           }}
           onClose={() => setShowDiscardConfirm(false)}
         />
