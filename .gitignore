@@ -13,3 +13,7 @@ fetch_*.js
 fix_*.ts
 test_*.js
 .playwright-mcp/
+
+# Private search service (proprietary ranking algorithm) - never commit
+search_service/
+reddit_backend/src/utils/search-client.ts
