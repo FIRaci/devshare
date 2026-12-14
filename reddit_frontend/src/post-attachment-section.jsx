@@ -55,13 +55,13 @@ export const PostAttachmentSection = React.memo(function PostAttachmentSection({
       )}
 
       <div className="post-attach-bar post-attach-bar-compact">
-        <label className="attach-btn" title="Attach downloadable PDF or text file">
+        <label className="attach-btn" title="Attach downloadable file (PDF, TXT, ZIP, RAR · max 25MB)">
           <Paperclip size={14} />
-          <span>{uploading ? 'Uploading file...' : 'Attach Downloadable File (PDF / TXT)'}</span>
+          <span>{uploading ? 'Uploading file...' : 'Attach Downloadable File (PDF / TXT / ZIP / RAR · max 25MB)'}</span>
           <input
             ref={fileRef}
             type="file"
-            accept=".pdf,.txt,application/pdf,text/plain"
+            accept=".pdf,.txt,.zip,.rar,application/pdf,text/plain,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed"
             hidden
             multiple
             onChange={e => handleFiles(e.target.files)}

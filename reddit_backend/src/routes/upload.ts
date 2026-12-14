@@ -5,11 +5,25 @@ import { mkdir, writeFile } from "fs/promises";
 import { existsSync } from "fs";
 import { asyncHandler } from "../utils/validate";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "application/pdf", "text/plain"];
+const ALLOWED_ARCHIVE_MIMES = new Set([
+  "application/zip",
+  "application/x-zip-compressed",
+  "multipart/x-zip",
+  "application/vnd.rar",
+  "application/x-rar-compressed",
+  "application/x-rar",
+]);
+const ALLOWED_DOC_EXTS = new Set([".pdf", ".txt", ".zip", ".rar"]);
 
-function isAllowedMime(mime: string): boolean {
-  return ALLOWED_MIME_PREFIXES.some((p) => mime.startsWith(p));
+function isAllowedUpload(mime: string, originalname: string): boolean {
+  const m = (mime || "").toLowerCase();
+  if (ALLOWED_MIME_PREFIXES.some((p) => m.startsWith(p))) return true;
+  if (ALLOWED_ARCHIVE_MIMES.has(m)) return true;
+  const ext = path.extname(originalname || "").toLowerCase();
+  if (ALLOWED_DOC_EXTS.has(ext) && (!m || m === "application/octet-stream")) return true;
+  return false;
 }
 
 const uploadMiddleware = multer({
@@ -28,7 +42,7 @@ uploadRoutes.post(
     uploadMiddleware.single("file")(req, res, (err: any) => {
       if (err) {
         if (err?.code === "LIMIT_FILE_SIZE") {
-          return res.status(413).json({ error: "File too large. Max 50MB." });
+          return res.status(413).json({ error: "File too large. Max 25MB." });
         }
         return res.status(400).json({ error: err?.message || "Invalid file upload" });
       }
@@ -40,8 +54,8 @@ uploadRoutes.post(
     if (!file) {
       return res.status(400).json({ error: "No file uploaded" });
     }
-    if (!isAllowedMime(file.mimetype)) {
-      return res.status(400).json({ error: "File type not allowed. Images, videos, PDFs, and text files only." });
+    if (!isAllowedUpload(file.mimetype, file.originalname)) {
+      return res.status(400).json({ error: "File type not allowed. Images, videos, PDF, TXT, ZIP, and RAR only (max 25MB)." });
     }
 
     await mkdir("public/uploads", { recursive: true });

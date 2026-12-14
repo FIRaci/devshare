@@ -126,17 +126,21 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
   }, [draftKey, baseline])
 
   const uploadFile = async (file, type) => {
+    if (file.size >= 25 * 1024 * 1024) {
+      toast.error('File must be smaller than 25MB')
+      return null
+    }
     const fd = new FormData()
     fd.append('file', file)
     const tId = toast.loading('Uploading media...')
     try {
       const r = await fetch(`${API}/upload`, { method: 'POST', headers: bearer(), body: fd })
-      const d = await r.json()
-      if (!r.ok) throw new Error()
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Upload failed')
       toast.success('Uploaded!', { id: tId })
       return { type, url: d.url, name: file.name, size: file.size }
-    } catch {
-      toast.error('Upload failed', { id: tId })
+    } catch (err) {
+      toast.error(err?.message || 'Upload failed', { id: tId })
       return null
     }
   }

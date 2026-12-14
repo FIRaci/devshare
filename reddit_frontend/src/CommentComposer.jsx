@@ -43,10 +43,13 @@ export default function CommentComposer({
 
   const uploadFile = async (rawFile, type) => {
     const fileToUpload = type === 'IMAGE' ? await compressImageIfNeeded(rawFile) : rawFile
+    if (fileToUpload.size >= 25 * 1024 * 1024) {
+      throw new Error('File must be smaller than 25MB')
+    }
     const fd = new FormData()
     fd.append('file', fileToUpload)
     const r = await fetch(`${API}/upload`, { method: 'POST', headers: bearer(), body: fd })
-    const d = await r.json()
+    const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(d.error || 'Upload failed')
     return { type, url: d.url, name: fileToUpload.name, size: fileToUpload.size }
   }
@@ -66,9 +69,9 @@ export default function CommentComposer({
         try {
           const uploaded = await uploadFile(file, type)
           setAttachments(prev => prev.map(a => (a.tempId === tempId ? uploaded : a)))
-        } catch {
+        } catch (err) {
           setAttachments(prev => prev.filter(a => a.tempId !== tempId))
-          toast.error(`Failed to upload ${file.name}`)
+          toast.error(err?.message || `Failed to upload ${file.name}`)
         } finally {
           if (localUrl) URL.revokeObjectURL(localUrl)
           setUploadingCount(c => Math.max(0, c - 1))
@@ -259,7 +262,7 @@ export default function CommentComposer({
           </button>
           <input ref={imageRef} type="file" accept="image/*" hidden multiple onChange={e => { handleFiles(e.target.files, 'IMAGE'); e.target.value = '' }} />
           <input ref={videoRef} type="file" accept="video/*" hidden multiple onChange={e => { handleFiles(e.target.files, 'VIDEO'); e.target.value = '' }} />
-          <input ref={fileRef} type="file" hidden multiple onChange={e => { handleFiles(e.target.files, 'FILE'); e.target.value = '' }} />
+          <input ref={fileRef} type="file" accept=".pdf,.txt,.zip,.rar,application/pdf,text/plain,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed" hidden multiple onChange={e => { handleFiles(e.target.files, 'FILE'); e.target.value = '' }} />
           {uploadingCount > 0 && <span className="comment-uploading">Uploading ({uploadingCount})...</span>}
         </div>
         <div className="comment-composer-submit">
