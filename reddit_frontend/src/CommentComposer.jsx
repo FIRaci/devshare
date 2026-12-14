@@ -23,7 +23,8 @@ export default function CommentComposer({
   submitting: externalSubmitting,
   autoExpand = false,
   confirmDiscard = false,
-  onDirtyChange
+  onDirtyChange,
+  onDraftChange
 }) {
   const [content, setContent] = useState(initialContent)
   const [attachments, setAttachments] = useState(initialAttachments)
@@ -157,7 +158,12 @@ export default function CommentComposer({
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
-  }, [isDirty, onDirtyChange])
+    onDraftChange?.({
+      content,
+      attachments: attachments.filter(a => !a.uploading && a.url),
+      isDirty,
+    })
+  }, [content, attachments, isDirty, onDirtyChange, onDraftChange])
 
   const handleCancelClick = () => {
     if (confirmDiscard && isDirty) {

@@ -31,9 +31,11 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
     cancelLabel = 'Cancel',
     tone = 'danger',
     onConfirm,
+    secondaryAction,
   } = dialog
 
   const accentColor = TONE_COLORS[tone] || TONE_COLORS.danger
+  const secondaryColor = secondaryAction ? (TONE_COLORS[secondaryAction.tone] || TONE_COLORS.primary) : null
 
   const handleConfirm = async () => {
     if (submitting) return
@@ -46,9 +48,21 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
     }
   }
 
+  const handleSecondary = async () => {
+    if (submitting || !secondaryAction?.onClick) return
+    setSubmitting(true)
+    try {
+      await secondaryAction.onClick()
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <motion.div
       className="modal-backdrop"
+      style={{ zIndex: 1200 }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
@@ -57,11 +71,11 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-      onClick={() => { if (!submitting) onClose() }}
+      onClick={(e) => { e.stopPropagation(); if (!submitting) onClose() }}
     >
       <motion.div
         className="modal"
-        style={{ maxWidth: 440 }}
+        style={{ maxWidth: 460 }}
         initial={{ scale: 0.96, opacity: 0, y: 6 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.96, opacity: 0, y: 6 }}
@@ -75,7 +89,7 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
           </h3>
           <button
             type="button"
-            onClick={() => { if (!submitting) onClose() }}
+            onClick={(e) => { e.stopPropagation(); if (!submitting) onClose() }}
             aria-label="Close dialog"
           >
             <X size={18} />
@@ -88,13 +102,13 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
           </p>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer" style={{ flexWrap: 'wrap' }}>
           <button
             ref={cancelBtnRef}
             type="button"
             className="btn-outline"
             disabled={submitting}
-            onClick={onClose}
+            onClick={(e) => { e.stopPropagation(); onClose() }}
           >
             {cancelLabel}
           </button>
@@ -107,6 +121,17 @@ const ConfirmModal = React.memo(function ConfirmModal({ dialog, onClose }) {
           >
             {submitting ? 'Processing...' : confirmLabel}
           </button>
+          {secondaryAction && (
+            <button
+              type="button"
+              className="btn-post"
+              style={{ background: secondaryColor }}
+              disabled={submitting}
+              onClick={handleSecondary}
+            >
+              {submitting ? 'Saving...' : secondaryAction.label}
+            </button>
+          )}
         </div>
       </motion.div>
     </motion.div>

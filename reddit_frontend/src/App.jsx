@@ -1727,7 +1727,7 @@ export default function App() {
         )}
         {actionModal && (
           <ActionModal
-            key="action-modal"
+            key={`action-modal-${actionModal.type}-${actionModal.post?.id || actionModal.post?.name || 'item'}`}
             action={actionModal}
             onClose={() => setActionModal(null)}
             onSuccess={handleActionSuccess}

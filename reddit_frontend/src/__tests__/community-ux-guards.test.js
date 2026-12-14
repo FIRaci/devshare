@@ -46,7 +46,7 @@ function runCommunityUxGuardTests() {
   const actionModal = readSrc('action-modal.jsx')
   assert(composer.includes('onDirtyChange') && composer.includes('isDirty'), 'CommentComposer missing dirty tracking')
   assert(composer.includes('Discard reply?'), 'CommentComposer missing reply discard confirmation')
-  assert(actionModal.includes('requestClose') && actionModal.includes('Discard comment edits?'), 'ActionModal missing EDIT_COMMENT discard guard')
+  assert(actionModal.includes('requestClose') && actionModal.includes('Unsaved comment edits') && actionModal.includes('Save & Exit'), 'ActionModal missing EDIT_COMMENT discard/save guard')
   assert(actionModal.includes('onDirtyChange={setEditDirty}'), 'ActionModal must wire onDirtyChange to CommentComposer')
   console.log('✓ Test 4: CommentComposer and ActionModal unsaved discard guards verified')
 

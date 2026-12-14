@@ -22,6 +22,7 @@ const ActionModal = React.memo(function ActionModal({
   const [selectedReasons, setSelectedReasons] = useState([])
   const [submitting, setSubmitting] = useState(false)
   const [editDirty, setEditDirty] = useState(false)
+  const [editDraft, setEditDraft] = useState({ content: type === 'EDIT_COMMENT' ? (post?.content || '') : '', attachments: type === 'EDIT_COMMENT' ? (post?.attachments || []) : [] })
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
 
   const requestClose = React.useCallback(() => {
@@ -155,6 +156,7 @@ const ActionModal = React.memo(function ActionModal({
   }
 
   return (
+    <>
     <motion.div
       className="modal-backdrop"
       initial={{ opacity: 0 }}
@@ -197,6 +199,7 @@ const ActionModal = React.memo(function ActionModal({
               onSubmit={handleEditCommentSubmit}
               onCancel={requestClose}
               onDirtyChange={setEditDirty}
+              onDraftChange={setEditDraft}
               initialContent={text}
               initialAttachments={attachments}
               submitLabel="Save"
@@ -232,20 +235,28 @@ const ActionModal = React.memo(function ActionModal({
           </div>
         )}
       </motion.div>
-      {showDiscardConfirm && (
-        <ConfirmModal
-          dialog={{
-            title: 'Discard comment edits?',
-            message: 'You have unsaved changes to this comment. Do you want to discard them or keep editing?',
-            confirmLabel: 'Discard Changes',
-            cancelLabel: 'Keep Editing',
-            tone: 'danger',
-            onConfirm: onClose,
-          }}
-          onClose={() => setShowDiscardConfirm(false)}
-        />
-      )}
     </motion.div>
+    {showDiscardConfirm && (
+      <ConfirmModal
+        dialog={{
+          title: 'Unsaved comment edits',
+          message: 'You have unsaved changes to this comment. Would you like to save your changes, discard them, or keep editing?',
+          confirmLabel: 'Discard Changes',
+          cancelLabel: 'Keep Editing',
+          tone: 'danger',
+          onConfirm: onClose,
+          secondaryAction: (editDraft.content.trim() || editDraft.attachments.length > 0)
+            ? {
+                label: 'Save & Exit',
+                tone: 'primary',
+                onClick: () => handleEditCommentSubmit(editDraft.content.trim() || ' ', editDraft.attachments),
+              }
+            : null,
+        }}
+        onClose={() => setShowDiscardConfirm(false)}
+      />
+    )}
+    </>
   )
 })
 
