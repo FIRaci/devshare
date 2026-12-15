@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Bot, Send, Trash2, X, Square, RotateCcw, Sparkles, AlertCircle, Maximize2, Minimize2 } from 'lucide-react'
+import {
+  Bot, Send, Trash2, X, Square, RotateCcw, Sparkles,
+  AlertCircle, Maximize2, Minimize2, History, Plus
+} from 'lucide-react'
 import MarkdownRenderer from './MarkdownRenderer'
 import { checkAiHealth, sendAiChatMessage } from './ai-chat-service'
 
@@ -10,10 +13,39 @@ const SUGGESTED_PROMPTS = [
   'Suggest related topics',
 ]
 
+const STORAGE_KEY = 'ds:ai_chat_sessions'
+
+function loadSessions() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveSessions(sessions) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 20)))
+  } catch {
+    // Ignored
+  }
+}
+
 export default function RightAiChatbot({ context = {}, onOpenPostById }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const [messages, setMessages] = useState([])
+  const [showHistory, setShowHistory] = useState(false)
+  const [sessions, setSessions] = useState(() => loadSessions())
+  const [activeSessionId, setActiveSessionId] = useState(() => {
+    const existing = loadSessions()
+    return existing[0]?.id || 'chat-initial'
+  })
+  const [messages, setMessages] = useState(() => {
+    const existing = loadSessions()
+    return existing[0]?.messages || []
+  })
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [aiStatus, setAiStatus] = useState({ online: false, model: '' })
@@ -43,6 +75,56 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
+  const syncSessionMessages = (nextMessages, sessionId = activeSessionId) => {
+    if (!nextMessages.length) return
+    const firstUser = nextMessages.find((m) => m.role === 'user')
+    const title = firstUser
+      ? `${firstUser.content.slice(0, 34)}${firstUser.content.length > 34 ? '…' : ''}`
+      : 'New Chat'
+    const order = ++idSeqRef.current
+
+    setSessions((prev) => {
+      const filtered = prev.filter((s) => s.id !== sessionId)
+      const updated = [{ id: sessionId, title, updatedAt: order, messages: nextMessages }, ...filtered]
+      saveSessions(updated)
+      return updated
+    })
+  }
+
+  const startNewChat = () => {
+    abortRef.current?.abort()
+    setSending(false)
+    const newId = `chat-${++idSeqRef.current}`
+    setActiveSessionId(newId)
+    setMessages([])
+    setInput('')
+  }
+
+  const selectSession = (session) => {
+    abortRef.current?.abort()
+    setSending(false)
+    setActiveSessionId(session.id)
+    setMessages(session.messages || [])
+  }
+
+  const deleteSession = (e, sessionId) => {
+    e.stopPropagation()
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== sessionId)
+      saveSessions(next)
+      if (sessionId === activeSessionId) {
+        if (next[0]) {
+          setActiveSessionId(next[0].id)
+          setMessages(next[0].messages || [])
+        } else {
+          setActiveSessionId(`chat-${++idSeqRef.current}`)
+          setMessages([])
+        }
+      }
+      return next
+    })
+  }
+
   const submitPrompt = async (rawText) => {
     const text = (rawText ?? input).trim()
     if (!text || sending) return
@@ -50,6 +132,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     const userMsg = { id: `u-${++idSeqRef.current}`, role: 'user', content: text }
     const nextThread = [...messages, userMsg]
     setMessages(nextThread)
+    syncSessionMessages(nextThread)
     setInput('')
     setSending(true)
 
@@ -70,21 +153,14 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     setSending(false)
     if (result.aborted) return
 
-    if (result.ok) {
-      if (result.model) setAiStatus({ online: true, model: result.model })
-      setMessages((prev) => [
-        ...prev,
-        {
+    const replyMsg = result.ok
+      ? {
           id: `a-${++idSeqRef.current}`,
           role: 'assistant',
           content: result.reply,
           sources: result.sources || [],
-        },
-      ])
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        {
+        }
+      : {
           id: `e-${++idSeqRef.current}`,
           role: 'assistant',
           isError: true,
@@ -92,9 +168,79 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
           content: result.unavailable
             ? 'AI endpoint chưa được kết nối (/ai/chat). Hãy gắn model AI ở backend để kích hoạt trả lời trực tiếp.'
             : `Không thể kết nối tới AI (${result.error || 'Unknown error'}).`,
-        },
-      ])
+        }
+
+    if (result.ok && result.model) setAiStatus({ online: true, model: result.model })
+
+    setMessages((prev) => {
+      const finalThread = [...prev, replyMsg]
+      syncSessionMessages(finalThread)
+      return finalThread
+    })
+  }
+
+  const retryInPlace = async (msgId) => {
+    if (sending) return
+    const targetIdx = messages.findIndex((m) => m.id === msgId)
+    if (targetIdx === -1) return
+
+    // Build payload strictly up to this message's preceding user turn
+    const payloadMessages = messages
+      .slice(0, targetIdx)
+      .filter((m) => !m.isError)
+      .map((m) => ({ role: m.role, content: m.content }))
+
+    if (!payloadMessages.length) return
+
+    // Show loading spinner cleanly at THIS exact slot without adding a new message below
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, retrying: true } : m))
+    )
+    setSending(true)
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    const result = await sendAiChatMessage({
+      messages: payloadMessages,
+      context,
+      signal: controller.signal,
+    })
+
+    setSending(false)
+    if (result.aborted) {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, retrying: false } : m))
+      )
+      return
     }
+
+    if (result.ok && result.model) setAiStatus({ online: true, model: result.model })
+
+    setMessages((prev) => {
+      const updated = prev.map((m) => {
+        if (m.id !== msgId) return m
+        if (result.ok) {
+          return {
+            id: m.id,
+            role: 'assistant',
+            content: result.reply,
+            sources: result.sources || [],
+          }
+        }
+        return {
+          ...m,
+          retrying: false,
+          isError: true,
+          content: result.unavailable
+            ? 'AI endpoint chưa được kết nối (/ai/chat). Hãy gắn model AI ở backend để kích hoạt trả lời trực tiếp.'
+            : `Không thể kết nối tới AI (${result.error || 'Unknown error'}).`,
+        }
+      })
+      syncSessionMessages(updated)
+      return updated
+    })
   }
 
   const handleStop = () => {
@@ -108,12 +254,14 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
       ? `d/${context.subreddit}`
       : 'DevShare Feed'
 
+  const isRetryingAny = messages.some((m) => m.retrying)
+
   return (
     <div className="ai-fab-root">
       <AnimatePresence>
         {open && (
           <motion.div
-            className={`ai-chat-popover ${expanded ? 'is-expanded' : ''}`}
+            className={`ai-chat-popover ${expanded ? 'is-expanded' : ''} ${showHistory ? 'with-history' : ''}`}
             initial={{ opacity: 0, y: 14, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
@@ -136,16 +284,22 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
               </div>
 
               <div className="right-chatbot-head-actions">
-                {messages.length > 0 && (
-                  <button
-                    type="button"
-                    className="right-chatbot-icon-btn"
-                    onClick={() => setMessages([])}
-                    title="Clear conversation"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={`right-chatbot-icon-btn ${showHistory ? 'active' : ''}`}
+                  onClick={() => setShowHistory((h) => !h)}
+                  title="Chat history"
+                >
+                  <History size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="right-chatbot-icon-btn"
+                  onClick={startNewChat}
+                  title="New chat"
+                >
+                  <Plus size={14} />
+                </button>
                 <button
                   type="button"
                   className="right-chatbot-icon-btn"
@@ -165,121 +319,160 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
               </div>
             </div>
 
-            <div className="right-chatbot-context-bar">
-              <Sparkles size={11} />
-              <span>Context: {contextLabel}</span>
-            </div>
-
-            <div className="right-chatbot-messages" ref={listRef}>
-              {messages.length === 0 ? (
-                <div className="right-chatbot-empty">
-                  <Bot size={26} className="right-chatbot-empty-icon" />
-                  <p>Ask anything about DevShare posts, code, or tech news.</p>
-                  <div className="right-chatbot-chips">
-                    {SUGGESTED_PROMPTS.map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        className="right-chatbot-chip"
-                        onClick={() => submitPrompt(prompt)}
-                      >
-                        {prompt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`right-chatbot-msg ${m.role === 'user' ? 'is-user' : 'is-assistant'} ${m.isError ? 'is-error' : ''}`}
-                  >
-                    {m.role === 'user' ? (
-                      <span>{m.content}</span>
-                    ) : m.isError ? (
-                      <div className="right-chatbot-error-box">
-                        <AlertCircle size={13} />
-                        <div>
-                          <span>{m.content}</span>
-                          {m.retryText && (
-                            <button
-                              type="button"
-                              className="right-chatbot-retry-btn"
-                              onClick={() => submitPrompt(m.retryText)}
-                            >
-                              <RotateCcw size={11} /> Retry
-                            </button>
-                          )}
-                        </div>
-                      </div>
+            <div className="ai-chat-body-split">
+              {showHistory && (
+                <aside className="ai-history-sidebar" aria-label="Chat history">
+                  <button type="button" className="ai-history-new-btn" onClick={startNewChat}>
+                    <Plus size={12} /> New Chat
+                  </button>
+                  <div className="ai-history-list">
+                    {sessions.length === 0 ? (
+                      <p className="ai-history-empty">No history yet</p>
                     ) : (
-                      <>
-                        <MarkdownRenderer content={m.content} compact />
-                        {Array.isArray(m.sources) && m.sources.length > 0 && (
-                          <div className="right-chatbot-sources">
-                            {m.sources.map((s, idx) => (
-                              <button
-                                key={s.postId || idx}
-                                type="button"
-                                className="right-chatbot-source-pill"
-                                onClick={() => {
-                                  if (s.postId) onOpenPostById?.(s.postId)
-                                }}
-                              >
-                                {s.title || 'Source post'}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
+                      sessions.map((s) => (
+                        <div
+                          key={s.id}
+                          className={`ai-history-item ${s.id === activeSessionId ? 'active' : ''}`}
+                          onClick={() => selectSession(s)}
+                        >
+                          <span className="ai-history-title">{s.title}</span>
+                          <button
+                            type="button"
+                            className="ai-history-del-btn"
+                            onClick={(e) => deleteSession(e, s.id)}
+                            title="Delete"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      ))
                     )}
                   </div>
-                ))
+                </aside>
               )}
 
-              {sending && (
-                <div className="right-chatbot-msg is-assistant is-typing">
-                  <span className="typing-dots">
-                    <i /><i /><i />
-                  </span>
+              <div className="ai-chat-main-pane">
+                <div className="right-chatbot-context-bar">
+                  <Sparkles size={11} />
+                  <span>Context: {contextLabel}</span>
                 </div>
-              )}
-            </div>
 
-            <form
-              className="right-chatbot-composer"
-              onSubmit={(e) => {
-                e.preventDefault()
-                submitPrompt()
-              }}
-            >
-              <textarea
-                rows={1}
-                value={input}
-                placeholder="Ask DevShare AI..."
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                <div className="right-chatbot-messages" ref={listRef}>
+                  {messages.length === 0 ? (
+                    <div className="right-chatbot-empty">
+                      <Bot size={26} className="right-chatbot-empty-icon" />
+                      <p>Ask anything about DevShare posts, code, or tech news.</p>
+                      <div className="right-chatbot-chips">
+                        {SUGGESTED_PROMPTS.map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            className="right-chatbot-chip"
+                            onClick={() => submitPrompt(prompt)}
+                          >
+                            {prompt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    messages.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`right-chatbot-msg ${m.role === 'user' ? 'is-user' : 'is-assistant'} ${m.isError && !m.retrying ? 'is-error' : ''} ${m.retrying ? 'is-typing' : ''}`}
+                      >
+                        {m.role === 'user' ? (
+                          <span>{m.content}</span>
+                        ) : m.retrying ? (
+                          <span className="typing-dots">
+                            <i /><i /><i />
+                          </span>
+                        ) : m.isError ? (
+                          <div className="right-chatbot-error-box">
+                            <AlertCircle size={13} />
+                            <div>
+                              <span>{m.content}</span>
+                              {m.retryText && (
+                                <button
+                                  type="button"
+                                  className="right-chatbot-retry-btn"
+                                  onClick={() => retryInPlace(m.id)}
+                                >
+                                  <RotateCcw size={11} /> Retry
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <MarkdownRenderer content={m.content} compact />
+                            {Array.isArray(m.sources) && m.sources.length > 0 && (
+                              <div className="right-chatbot-sources">
+                                {m.sources.map((s, idx) => (
+                                  <button
+                                    key={s.postId || idx}
+                                    type="button"
+                                    className="right-chatbot-source-pill"
+                                    onClick={() => {
+                                      if (s.postId) onOpenPostById?.(s.postId)
+                                    }}
+                                  >
+                                    {s.title || 'Source post'}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ))
+                  )}
+
+                  {sending && !isRetryingAny && (
+                    <div className="right-chatbot-msg is-assistant is-typing">
+                      <span className="typing-dots">
+                        <i /><i /><i />
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <form
+                  className="right-chatbot-composer"
+                  onSubmit={(e) => {
                     e.preventDefault()
                     submitPrompt()
-                  }
-                }}
-              />
-              {sending ? (
-                <button type="button" className="right-chatbot-send-btn stop" onClick={handleStop} title="Stop">
-                  <Square size={12} fill="currentColor" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="right-chatbot-send-btn"
-                  disabled={!input.trim()}
-                  title="Send message"
+                  }}
                 >
-                  <Send size={13} />
-                </button>
-              )}
-            </form>
+                  <textarea
+                    rows={1}
+                    value={input}
+                    placeholder="Ask DevShare AI..."
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        submitPrompt()
+                      }
+                    }}
+                  />
+                  {sending ? (
+                    <button type="button" className="right-chatbot-send-btn stop" onClick={handleStop} title="Stop">
+                      <Square size={12} fill="currentColor" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="right-chatbot-send-btn"
+                      disabled={!input.trim()}
+                      title="Send message"
+                    >
+                      <Send size={13} />
+                    </button>
+                  )}
+                </form>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
