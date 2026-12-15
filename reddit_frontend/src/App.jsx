@@ -1557,6 +1557,11 @@ export default function App() {
                   highlights={highlights}
                   loading={loading && !highlights.latest?.length}
                   activePostId={selectedPost?.id}
+                  chatContext={{
+                    subreddit: selectedSub || '',
+                    postId: selectedPost?.id || '',
+                    postTitle: selectedPost?.title || '',
+                  }}
                   onOpenPostById={navOpenPostById}
                   onSelectSubreddit={navSubreddit}
                 />
