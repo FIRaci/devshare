@@ -218,7 +218,7 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 })
 
 // ── PostDetail ────────────────────────────────────────────────────────────────
-function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
+function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
   useEffect(() => { setPost(init) }, [init])
@@ -238,7 +238,7 @@ function PostDetail({ post:init, onBack, onAuthRequired, onAction, onUserClick, 
       if (active) fetch2()
     })
     return () => { active = false }
-  }, [fetch2])
+  }, [fetch2, refreshKey])
   const handleVote=async(type)=>{
     const prev=post.votes; setPost(p=>({...p,votes:applyVote(p.votes,type,user?.id)}))
     try{const res=await fetch(`${API}/posts/${post.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok){const d=await res.json().catch(()=>({})); throw new Error(d.error || 'Vote failed')}}
@@ -418,6 +418,7 @@ export default function App() {
   const [leftCollapsed,setLeftCollapsed]=useState(false)
   const [mobileMenuOpen, setMobileMenuOpen]=useState(false)
   const [actionModal,setActionModal]=useState(null) // { type: 'REPORT'|'DELETE'|'NOTE'|..., post }
+  const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
@@ -1055,10 +1056,28 @@ export default function App() {
 
   const handleActionSuccess = ({ type, note }) => {
     if (type === 'DELETE') {
-      setSelectedPost(null)
+      const deletedId = actionModal?.post?.id
+      if (deletedId) {
+        setPosts(prev => prev.filter(p => p.id !== deletedId))
+        setHighlights(prev => ({
+          hot: (prev.hot || []).filter(p => p.id !== deletedId),
+          latest: (prev.latest || []).filter(p => p.id !== deletedId),
+        }))
+        try {
+          const cached = sessionStorage.getItem('ds:posts')
+          if (cached) {
+            const list = JSON.parse(cached).filter(p => p.id !== deletedId)
+            sessionStorage.setItem('ds:posts', JSON.stringify(list))
+          }
+        } catch { /* Ignored */ }
+      }
+      if (selectedPost) navHome()
       fetchAll(false)
     } else if (type === 'DELETE_COMMENT' || type === 'EDIT_COMMENT') {
-      if (selectedPost) setSelectedPost({ ...selectedPost })
+      setCommentsRefreshKey(k => k + 1)
+      if (type === 'DELETE_COMMENT' && selectedPost) {
+        setSelectedPost(p => p ? { ...p, _count: { ...p._count, comments: Math.max(0, (p._count?.comments ?? 1) - 1) } } : p)
+      }
     } else if (type === 'DELETE_SUB') {
       navHome()
       fetchAll(false)
@@ -1337,7 +1356,7 @@ export default function App() {
                 onDataChanged={fetchAll}
               />
             ) : selectedPost ? (
-              <PostDetail key={selectedPost.id} post={selectedPost} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
+              <PostDetail key={selectedPost.id} post={selectedPost} refreshKey={commentsRefreshKey} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
             ) : (
               <motion.div key="feed" initial={{opacity:0}} animate={{opacity:1}}>
                 <div className="feed-header">
