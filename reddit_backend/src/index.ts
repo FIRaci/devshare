@@ -10,6 +10,7 @@ import { notificationRoutes } from "./routes/notifications";
 import { uploadRoutes } from "./routes/upload";
 import { adminRoutes } from "./routes/admin";
 import { botRoutes } from "./routes/bots";
+import { aiRoutes } from "./routes/ai";
 import { db } from "./db";
 import { authMiddleware } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
@@ -67,6 +68,7 @@ apiRouter.use("/notifications", notificationRoutes);
 apiRouter.use(uploadRoutes);
 apiRouter.use("/admin", adminRoutes);
 apiRouter.use("/bots", botRoutes);
+apiRouter.use("/ai", aiRoutes);
 
 // Dual-mount: standard /api prefix + direct routes for complete client compatibility
 app.use("/api", apiRouter);
@@ -79,6 +81,7 @@ app.use("/notifications", notificationRoutes);
 app.use(uploadRoutes);
 app.use("/admin", adminRoutes);
 app.use("/bots", botRoutes);
+app.use("/ai", aiRoutes);
 
 // Global error fallback so unhandled rejections return clean JSON
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

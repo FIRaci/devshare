@@ -7082,6 +7082,21 @@ a.discord-embed-title:hover { text-decoration: underline; }
   color: var(--primary);
   background: var(--primary-soft);
 }
+.right-chatbot-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px 0;
+}
+.right-chatbot-chip-hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.right-chatbot-chip:disabled {
+  opacity: .5;
+  cursor: default;
+}
 .right-chatbot-msg {
   max-width: 90%;
   padding: 8px 11px;

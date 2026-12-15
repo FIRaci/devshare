@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Bot, Send, Trash2, X, Square, RotateCcw, Sparkles,
-  AlertCircle, Maximize2, Minimize2, History, Plus
+  AlertCircle, Maximize2, Minimize2, History, Plus, Flame
 } from 'lucide-react'
 import MarkdownRenderer from './MarkdownRenderer'
 import { checkAiHealth, sendAiChatMessage } from './ai-chat-service'
@@ -14,6 +14,21 @@ const SUGGESTED_PROMPTS = [
 ]
 
 const STORAGE_KEY = 'ds:ai_chat_sessions'
+
+// Maps a thread message to the API payload; `intent`/`subreddit` carry the quick "highlights" action.
+const toPayloadMessage = (m) => ({
+  role: m.role,
+  content: m.content,
+  ...(m.intent ? { intent: m.intent } : {}),
+  ...(m.subreddit ? { subreddit: m.subreddit } : {}),
+})
+
+const aiErrorText = (result) =>
+  result.error && (result.status || !result.unavailable)
+    ? `Không thể kết nối tới AI (${result.error})`
+    : result.unavailable
+      ? 'AI endpoint chưa được kết nối (/ai/chat). Hãy gắn model AI ở backend để kích hoạt trả lời trực tiếp.'
+      : 'Không thể kết nối tới AI.'
 
 function loadSessions() {
   try {
@@ -33,7 +48,7 @@ function saveSessions(sessions) {
   }
 }
 
-export default function RightAiChatbot({ context = {}, onOpenPostById }) {
+export default function RightAiChatbot({ context = {}, onOpenPostById, externalRequest = null }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -53,6 +68,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
   const listRef = useRef(null)
   const abortRef = useRef(null)
   const idSeqRef = useRef(0)
+  const handledRequestRef = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -125,11 +141,11 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     })
   }
 
-  const submitPrompt = async (rawText) => {
+  const submitPrompt = async (rawText, extra = {}) => {
     const text = (rawText ?? input).trim()
     if (!text || sending) return
 
-    const userMsg = { id: `u-${++idSeqRef.current}`, role: 'user', content: text }
+    const userMsg = { id: `u-${++idSeqRef.current}`, role: 'user', content: text, ...extra }
     const nextThread = [...messages, userMsg]
     setMessages(nextThread)
     syncSessionMessages(nextThread)
@@ -142,7 +158,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
 
     const payloadMessages = nextThread
       .filter((m) => !m.isError)
-      .map((m) => ({ role: m.role, content: m.content }))
+      .map(toPayloadMessage)
 
     const result = await sendAiChatMessage({
       messages: payloadMessages,
@@ -165,9 +181,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
           role: 'assistant',
           isError: true,
           retryText: text,
-          content: result.unavailable
-            ? 'AI endpoint chưa được kết nối (/ai/chat). Hãy gắn model AI ở backend để kích hoạt trả lời trực tiếp.'
-            : `Không thể kết nối tới AI (${result.error || 'Unknown error'}).`,
+          content: aiErrorText(result),
         }
 
     if (result.ok && result.model) setAiStatus({ online: true, model: result.model })
@@ -188,7 +202,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     const payloadMessages = messages
       .slice(0, targetIdx)
       .filter((m) => !m.isError)
-      .map((m) => ({ role: m.role, content: m.content }))
+      .map(toPayloadMessage)
 
     if (!payloadMessages.length) return
 
@@ -233,9 +247,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
           ...m,
           retrying: false,
           isError: true,
-          content: result.unavailable
-            ? 'AI endpoint chưa được kết nối (/ai/chat). Hãy gắn model AI ở backend để kích hoạt trả lời trực tiếp.'
-            : `Không thể kết nối tới AI (${result.error || 'Unknown error'}).`,
+          content: aiErrorText(result),
         }
       })
       syncSessionMessages(updated)
@@ -247,6 +259,21 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
     abortRef.current?.abort()
     setSending(false)
   }
+
+  const askHighlights = (subreddit) =>
+    submitPrompt(
+      subreddit ? `Tổng hợp thông tin nổi bật của d/${subreddit}` : 'Tổng hợp thông tin nổi bật hôm nay',
+      { intent: 'digest', ...(subreddit ? { subreddit } : {}) }
+    )
+
+  // Community header button: open the chat and run the highlights for that community.
+  useEffect(() => {
+    if (!externalRequest || handledRequestRef.current === externalRequest.nonce) return
+    handledRequestRef.current = externalRequest.nonce
+    setOpen(true)
+    if (externalRequest.intent === 'digest') askHighlights(externalRequest.subreddit)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalRequest])
 
   const contextLabel = context?.postTitle
     ? `Post: ${context.postTitle.slice(0, 30)}${context.postTitle.length > 30 ? '…' : ''}`
@@ -434,6 +461,27 @@ export default function RightAiChatbot({ context = {}, onOpenPostById }) {
                         <i /><i /><i />
                       </span>
                     </div>
+                  )}
+                </div>
+
+                <div className="right-chatbot-quick">
+                  <button
+                    type="button"
+                    className="right-chatbot-chip right-chatbot-chip-hot"
+                    disabled={sending}
+                    onClick={() => askHighlights('')}
+                  >
+                    <Flame size={11} /> Nổi bật hôm nay
+                  </button>
+                  {context?.subreddit && (
+                    <button
+                      type="button"
+                      className="right-chatbot-chip right-chatbot-chip-hot"
+                      disabled={sending}
+                      onClick={() => askHighlights(context.subreddit)}
+                    >
+                      <Flame size={11} /> Nổi bật d/{context.subreddit}
+                    </button>
                   )}
                 </div>
 

@@ -434,6 +434,7 @@ export default function App() {
   const [notifications, setNotifications] = useState([])
   const [showNotifs, setShowNotifs] = useState(false)
   const [showSubSettings, setShowSubSettings] = useState(false)
+  const [aiRequest, setAiRequest] = useState(null) // community "highlights" button -> AI chatbot
   const [showAccountSettings, setShowAccountSettings] = useState(false)
   const [settingsTab, setSettingsTab] = useState('info')
   const [pendingSubCount, setPendingSubCount] = useState(0)
@@ -1398,6 +1399,13 @@ export default function App() {
                       )}
                       <button
                         className="action-btn"
+                        title="AI tổng hợp thông tin nổi bật của cộng đồng này"
+                        onClick={() => setAiRequest({ nonce: Date.now(), intent: 'digest', subreddit: selectedSub })}
+                      >
+                        <Flame size={13} /> Nổi bật
+                      </button>
+                      <button
+                        className="action-btn"
                         style={{ color: favoriteSubs.has(selectedSub) ? '#F59E0B' : 'var(--text-2)' }}
                         onClick={() => toggleFavorite(selectedSub)}
                       >
@@ -1574,6 +1582,7 @@ export default function App() {
           postTitle: selectedPost?.title || '',
         }}
         onOpenPostById={navOpenPostById}
+        externalRequest={aiRequest}
       />
 
       <AnimatePresence>

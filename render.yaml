@@ -39,6 +39,9 @@ services:
         value: "500"
       - key: BOT_CRON_SECRET
         generateValue: true
+      # Google AI Studio key for the DevShare AI chatbot - set it in the Render dashboard (never commit values)
+      - key: GEMINI_API_KEY
+        sync: false
 
   # 2. Frontend Static Site (React + Vite)
   - type: web
