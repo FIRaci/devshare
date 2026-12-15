@@ -191,6 +191,13 @@ export default function AboutPoliciesPage({ onBack, onExplore }) {
                     <span>QA &amp; Kiểm thử</span>
                   </div>
                 </div>
+                <div className="firaci-member-card">
+                  <div className="firaci-member-avatar" style={{ background: '#8B5CF6' }}>L</div>
+                  <div>
+                    <strong>liemthanh</strong>
+                    <span>Fix Bug &amp; Tối ưu</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

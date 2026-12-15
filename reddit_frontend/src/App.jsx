@@ -18,6 +18,7 @@ import ExploreCommunities from './ExploreCommunities'
 import AdminDashboard from './AdminDashboard'
 import AccountSettingsModal from './account-settings-modal'
 import RightNewsSidebar from './right-news-sidebar'
+import RightAiChatbot from './right-ai-chatbot'
 import AboutPoliciesPage from './about-policies-page'
 import CommentComposer from './CommentComposer'
 import UserAvatar from './UserAvatar'
@@ -1557,11 +1558,6 @@ export default function App() {
                   highlights={highlights}
                   loading={loading && !highlights.latest?.length}
                   activePostId={selectedPost?.id}
-                  chatContext={{
-                    subreddit: selectedSub || '',
-                    postId: selectedPost?.id || '',
-                    postTitle: selectedPost?.title || '',
-                  }}
                   onOpenPostById={navOpenPostById}
                   onSelectSubreddit={navSubreddit}
                 />
@@ -1570,6 +1566,15 @@ export default function App() {
           )
         })()}
       </div>
+
+      <RightAiChatbot
+        context={{
+          subreddit: selectedSub || '',
+          postId: selectedPost?.id || '',
+          postTitle: selectedPost?.title || '',
+        }}
+        onOpenPostById={navOpenPostById}
+      />
 
       <AnimatePresence>
         {showAuth&&<AuthPage key="auth" onClose={()=>setShowAuth(false)}/>}

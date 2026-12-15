@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Flame, Clock, ArrowBigUp, MessageSquare, Sparkles } from 'lucide-react'
 import { sanitizeUrl } from './markdown-inline-parser'
-import RightAiChatbot from './right-ai-chatbot'
 
 function extractPostThumbnail(post) {
   if (!post) return null
@@ -44,7 +43,6 @@ const RightNewsSidebar = React.memo(function RightNewsSidebar({
   highlights = { hot: [], latest: [] },
   loading = false,
   activePostId = null,
-  chatContext = {},
   onOpenPostById,
   onSelectSubreddit,
 }) {
@@ -139,8 +137,6 @@ const RightNewsSidebar = React.memo(function RightNewsSidebar({
           )}
         </div>
       </div>
-
-      <RightAiChatbot context={chatContext} onOpenPostById={onOpenPostById} />
     </aside>
   )
 })
