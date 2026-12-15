@@ -1399,10 +1399,10 @@ export default function App() {
                       )}
                       <button
                         className="action-btn"
-                        title="AI tổng hợp thông tin nổi bật của cộng đồng này"
+                        title="AI summary of this community's highlights"
                         onClick={() => setAiRequest({ nonce: Date.now(), intent: 'digest', subreddit: selectedSub })}
                       >
-                        <Flame size={13} /> Nổi bật
+                        <Flame size={13} /> Highlights
                       </button>
                       <button
                         className="action-btn"

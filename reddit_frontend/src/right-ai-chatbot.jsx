@@ -262,7 +262,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById, externalR
 
   const askHighlights = (subreddit) =>
     submitPrompt(
-      subreddit ? `Tổng hợp thông tin nổi bật của d/${subreddit}` : 'Tổng hợp thông tin nổi bật hôm nay',
+      subreddit ? `Summarize today's highlights of d/${subreddit}` : "Summarize today's highlights",
       { intent: 'digest', ...(subreddit ? { subreddit } : {}) }
     )
 
@@ -471,7 +471,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById, externalR
                     disabled={sending}
                     onClick={() => askHighlights('')}
                   >
-                    <Flame size={11} /> Nổi bật hôm nay
+                    <Flame size={11} /> Today's highlights
                   </button>
                   {context?.subreddit && (
                     <button
@@ -480,7 +480,7 @@ export default function RightAiChatbot({ context = {}, onOpenPostById, externalR
                       disabled={sending}
                       onClick={() => askHighlights(context.subreddit)}
                     >
-                      <Flame size={11} /> Nổi bật d/{context.subreddit}
+                      <Flame size={11} /> Highlights d/{context.subreddit}
                     </button>
                   )}
                 </div>
