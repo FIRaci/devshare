@@ -1,9 +1,9 @@
 /**
  * Minimal Google Gemini REST client (generateContent with function calling).
- * Needs GEMINI_API_KEY; the model is overridable with GEMINI_MODEL.
+ * Needs GEMINI_API_KEY. The model is overridable with GEMINI_MODEL (use it if Google renames or retires the default).
  */
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || "30000");
 
 export interface GeminiPart {

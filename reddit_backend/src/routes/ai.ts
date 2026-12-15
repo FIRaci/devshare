@@ -302,6 +302,7 @@ aiRoutes.post("/chat", async (req, res) => {
   } catch (err) {
     if (abort.signal.aborted) return;
     console.warn("[ai] chat failed:", (err as Error).message);
-    return res.status(502).json({ error: "Không thể kết nối tới AI lúc này." });
+    // Provider errors never contain the API key (it travels in a header); surface the reason for diagnosis.
+    return res.status(502).json({ error: `AI lỗi: ${(err as Error).message.slice(0, 220)}` });
   }
 });
