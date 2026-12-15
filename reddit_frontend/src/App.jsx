@@ -65,7 +65,6 @@ const VoteButtons = React.memo(function VoteButtons({ votes, onVote, onAuthRequi
 const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply, onAuthRequired, onAction, onUserClick, isMod }) {
   const { user } = useAuth()
   const [showReply, setShowReply] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
   const [localVotes, setLocalVotes] = useState(comment.votes??[])
 
   const handleVote = async (type) => {
@@ -112,44 +111,32 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
             </span>
           )}
           <span className="c-time">{timeAgo(comment.createdAt)}</span>
-          <button
-            type="button"
-            className="comment-collapse-btn"
-            onClick={() => setCollapsed(c => !c)}
-            title={collapsed ? 'Expand thread' : 'Collapse thread'}
-          >
-            {collapsed ? `[+${replyCount + 1}]` : '[-]'}
-          </button>
         </div>
-        {!collapsed && (
-          <>
-            <div className="c-content"><MarkdownRenderer content={comment.content} compact /></div>
-            <MediaRenderer post={comment} />
-            <div className="comment-actions">
-              <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
-              <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
-              {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
-                <>
-                  {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
-                  <button className="reply-btn" onClick={() => onAction?.('DELETE_COMMENT', comment)} style={{color:'var(--red)'}}>Delete</button>
-                </>
-              )}
-            </div>
-            <AnimatePresence>
-              {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
-                <CommentComposer
-                  autoExpand
-                  initialContent={replyPingPrefix}
-                  onSubmit={submitReply}
-                  onCancel={()=>setShowReply(false)}
-                  placeholder={`Reply to @${comment.author?.username || 'user'}…`}
-                  submitLabel="Reply"
-                />
-              </motion.div>}
-            </AnimatePresence>
-            {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={2} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
-          </>
-        )}
+        <div className="c-content"><MarkdownRenderer content={comment.content} compact /></div>
+        <MediaRenderer post={comment} />
+        <div className="comment-actions">
+          <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
+          <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
+          {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
+            <>
+              {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
+              <button className="reply-btn" onClick={() => onAction?.('DELETE_COMMENT', comment)} style={{color:'var(--red)'}}>Delete</button>
+            </>
+          )}
+        </div>
+        <AnimatePresence>
+          {showReply&&<motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}} className="reply-box">
+            <CommentComposer
+              autoExpand
+              initialContent={replyPingPrefix}
+              onSubmit={submitReply}
+              onCancel={()=>setShowReply(false)}
+              placeholder={`Reply to @${comment.author?.username || 'user'}…`}
+              submitLabel="Reply"
+            />
+          </motion.div>}
+        </AnimatePresence>
+        {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={2} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
       </div>
     </div>
   )
