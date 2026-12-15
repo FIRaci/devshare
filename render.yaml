@@ -39,8 +39,6 @@ services:
         value: "500"
       - key: BOT_CRON_SECRET
         generateValue: true
-      - key: EMBEDDING_SERVICE_URL
-        sync: false
 
   # 2. Frontend Static Site (React + Vite)
   - type: web
