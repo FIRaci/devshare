@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, X, ClipboardCheck, FileText, Paperclip } from 'lucide-react'
+import { Check, X, ClipboardCheck, FileText, Paperclip, Eye } from 'lucide-react'
 import UserAvatar from './UserAvatar'
 
 function formatSnippet(content = '') {
@@ -20,6 +20,7 @@ export const SubApprovalsPane = React.memo(function SubApprovalsPane({
   busyPostId = '',
   loading = false,
   onModeratePost,
+  onViewPost,
 }) {
   return (
     <div className="settings-pane-scroll">
@@ -87,6 +88,15 @@ export const SubApprovalsPane = React.memo(function SubApprovalsPane({
                 )}
 
                 <div className="approval-post-actions">
+                  {onViewPost && (
+                    <button
+                      type="button"
+                      className="admin-btn"
+                      onClick={() => onViewPost(post)}
+                    >
+                      <Eye size={13} /> Read & Review
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="admin-btn danger"

@@ -24,7 +24,8 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
   subreddits = [],
   initialTab = 'info',
   onClose,
-  onSaved
+  onSaved,
+  onViewPost
 }) {
   const [tab, setTab] = useState(initialTab)
   const [desc, setDesc] = useState('')
@@ -390,6 +391,7 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
                 busyPostId={busyPostId}
                 loading={loadingPending}
                 onModeratePost={handleModeratePost}
+                onViewPost={onViewPost && ((post) => { onClose(); onViewPost(post) })}
               />
             )}
 

@@ -3918,6 +3918,52 @@ a.discord-embed-title:hover { text-decoration: underline; }
   border-color: var(--primary);
 }
 
+/* Moderator review banner shown on a pending post's detail page */
+.mod-review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.mod-review-bar.readonly {
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+
+.mod-review-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.mod-review-info svg {
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+.mod-review-bar.readonly .mod-review-info svg {
+  color: var(--text-3);
+}
+
+.mod-review-info strong {
+  color: var(--text);
+}
+
+.mod-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .admin-bot-pill {
   display: inline-flex;
   align-items: center;

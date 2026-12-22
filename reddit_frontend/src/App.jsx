@@ -230,7 +230,7 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
 })
 
 // ── PostDetail ────────────────────────────────────────────────────────────────
-function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction, onUserClick, onTagClick }) {
+function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction, onUserClick, onTagClick, onPostModerated }) {
   const { user } = useAuth()
   const [post,setPost]=useState(init)
   const [prevInit, setPrevInit] = useState(init)
@@ -281,9 +281,68 @@ function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction,
     else{const d=await r.json().catch(()=>({})); toast.error(d.error || 'Comment failed')}
   }
 
+  // Moderator review: a pending post must be read in full here before approving
+  const isPendingPost = post.status === 'PENDING'
+  const canReviewPendingPost = isPendingPost && Boolean(
+    user?.role === 'ADMIN' ||
+    post.subreddit?.creator?.id === user?.id ||
+    post.subreddit?.moderators?.some(m => m.id === user?.id)
+  )
+  const [busyModeration, setBusyModeration] = useState('')
+  const handleModeratePost = async (action) => {
+    setBusyModeration(action)
+    const tid = toast.loading(action === 'APPROVE' ? 'Approving post...' : 'Rejecting post...')
+    try {
+      const res = await fetch(`${API}/subreddits/${post.subreddit?.name}/posts/${post.id}/moderate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...bearer() },
+        body: JSON.stringify({ action })
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error || 'Action failed')
+      setPost(p => ({ ...p, status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED' }))
+      toast.success(action === 'APPROVE' ? 'Post approved & published!' : 'Post rejected', { id: tid })
+      onPostModerated?.()
+    } catch (e) {
+      toast.error(e.message || 'Failed to moderate post', { id: tid })
+    } finally {
+      setBusyModeration('')
+    }
+  }
+
   return (
     <motion.div initial={{opacity:0,x:16}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-16}} className="post-detail-view">
       <button className="back-btn" onClick={() => onBack(post)}><ArrowLeft size={15}/> Back</button>
+      {isPendingPost && (
+        <div className={`mod-review-bar${canReviewPendingPost ? '' : ' readonly'}`}>
+          <div className="mod-review-info">
+            <Clock size={15} />
+            {canReviewPendingPost
+              ? <span><strong>Pending post.</strong> Read the full content below, then approve or reject.</span>
+              : <span><strong>Awaiting moderator approval.</strong> Only community moderators can review this post.</span>}
+          </div>
+          {canReviewPendingPost && (
+            <div className="mod-review-actions">
+              <button
+                type="button"
+                className="admin-btn danger"
+                disabled={Boolean(busyModeration)}
+                onClick={() => handleModeratePost('REJECT')}
+              >
+                <X size={13} /> {busyModeration === 'REJECT' ? 'Rejecting...' : 'Reject'}
+              </button>
+              <button
+                type="button"
+                className="admin-btn success"
+                disabled={Boolean(busyModeration)}
+                onClick={() => handleModeratePost('APPROVE')}
+              >
+                <Check size={13} /> {busyModeration === 'APPROVE' ? 'Approving...' : 'Approve & Publish'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="post-card detail-card">
         <VoteButtons votes={post.votes} onVote={handleVote} onAuthRequired={onAuthRequired}/>
         <div className="post-body">
@@ -1494,7 +1553,7 @@ export default function App() {
                 onDataChanged={fetchAll}
               />
             ) : selectedPost ? (
-              <PostDetail key={selectedPost.id} post={selectedPost} refreshKey={commentsRefreshKey} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag}/>
+              <PostDetail key={selectedPost.id} post={selectedPost} refreshKey={commentsRefreshKey} onBack={(updatedPost)=>{navHome(); if(updatedPost) setPosts(prev=>prev.map(p=>p.id===updatedPost.id?updatedPost:p))}} onAuthRequired={()=>setShowAuth(true)} onAction={handleAction} onUserClick={navProfile} onTagClick={navTag} onPostModerated={()=>{ fetchAll(); refreshPendingSubCount() }}/>
             ) : (
               <motion.div key="feed" initial={{opacity:0}} animate={{opacity:1}}>
                 <div className="feed-header">
@@ -1776,6 +1835,10 @@ export default function App() {
             subreddits={subreddits}
             initialTab={settingsTab}
             onClose={() => setShowSubSettings(false)}
+            onViewPost={(post) => {
+              setShowSubSettings(false)
+              navOpenPostById(post.id)
+            }}
             onSaved={() => {
               fetchAll()
               refreshPendingSubCount()
