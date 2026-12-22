@@ -140,6 +140,42 @@ authRoutes.post(
 );
 
 authRoutes.get(
+  "/me",
+  asyncHandler(async (req, res) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      include: {
+        subscriptions: true,
+        favoriteCommunities: { select: { subredditId: true } },
+      },
+    });
+    if (!user) return res.status(404).json({ error: "User not found" });
+    // Same shape as /login so the client can resync a stale localStorage snapshot
+    return res.json({
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      bio: user.bio,
+      avatarColor: user.avatarColor,
+      avatarUrl: user.avatarUrl,
+      bannerUrl: user.bannerUrl,
+      role: user.role,
+      karma: user.karma,
+      defaultFeedSort: user.defaultFeedSort,
+      notifyComments: user.notifyComments,
+      notifyUpvotes: user.notifyUpvotes,
+      notifyPosts: user.notifyPosts,
+      showOnlineStats: user.showOnlineStats,
+      createdAt: user.createdAt,
+      subscriptions: user.subscriptions,
+      favoriteCommunities: user.favoriteCommunities,
+    });
+  })
+);
+
+authRoutes.get(
   "/account",
   asyncHandler(async (req, res) => {
     const userId = req.userId;

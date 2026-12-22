@@ -48,6 +48,7 @@ const joinSubSchema = z
   .object({
     rulesAccepted: z.boolean().optional(),
     cancelRequest: z.boolean().optional(),
+    leave: z.boolean().optional(),
     answers: z
       .array(
         z.object({
@@ -453,11 +454,16 @@ subredditRoutes.post(
       });
 
       if (existing) {
-        await db.subscription.delete({
-          where: { userId_subredditId: { userId, subredditId: sub.id } },
-        });
-        invalidateCache("subs:");
-        return res.json({ action: "left" });
+        if (body?.leave) {
+          await db.subscription.delete({
+            where: { userId_subredditId: { userId, subredditId: sub.id } },
+          });
+          invalidateCache("subs:");
+          return res.json({ action: "left" });
+        }
+        // Already a member (e.g. approved via join request while the client
+        // still had a stale snapshot): join must be idempotent, not a toggle-off
+        return res.json({ action: "joined" });
       }
 
       const memberState = await getEffectiveMemberState(sub.id, userId);

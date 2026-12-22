@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { getToken, clearAuth } from './api'
 
 const AuthContext = createContext(null)
 
@@ -15,6 +16,36 @@ export function AuthProvider({ children }) {
   }, [])
 
   const API = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+
+  // The localStorage snapshot is only written at login, so membership changes
+  // made elsewhere (e.g. a moderator approving a join request) never reach it.
+  // Resync from the server whenever the app boots or explicitly requested.
+  const refreshUser = useCallback(async () => {
+    const token = getToken()
+    if (!token) return null
+    try {
+      const res = await fetch(`${API}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (res.status === 401) { clearAuth(); return null }
+      if (!res.ok) return null
+      const fresh = await res.json()
+      localStorage.setItem('ds_user', JSON.stringify(fresh))
+      setUser(fresh)
+      return fresh
+    } catch {
+      return null
+    }
+  }, [API])
+
+  useEffect(() => {
+    let active = true
+    // Deferred so the resync does not cascade synchronously on mount
+    Promise.resolve().then(() => {
+      if (active && getToken()) refreshUser()
+    })
+    return () => { active = false }
+  }, [refreshUser])
 
   const login = async (identifier, password) => {
     const res = await fetch(`${API}/auth/login`, {
@@ -55,7 +86,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, login, register, logout, updateUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

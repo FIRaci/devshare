@@ -375,7 +375,7 @@ function InfiniteScrollSentinel({ onLoadMore, remaining }) {
 }
 
 export default function App() {
-  const { user, logout, updateUser } = useAuth()
+  const { user, logout, updateUser, refreshUser } = useAuth()
   const [posts,setPosts]=useState([])
   const [subreddits,setSubreddits]=useState(() => {
     try {
@@ -465,15 +465,30 @@ export default function App() {
 
   const deferredSearch = useDeferredValue(searchQuery)
 
+  const seenNotifIdsRef = useRef(null)
   const fetchNotifs = useCallback(async () => {
-    if (!user) { setNotifications([]); return; }
+    if (!user) { setNotifications([]); seenNotifIdsRef.current = null; return; }
     try {
       const res = await fetch(`${API}/notifications`, { headers: { ...bearer() } })
-      if (res.ok) setNotifications(await res.json())
+      if (!res.ok) return
+      const list = await res.json()
+      setNotifications(list)
+      if (seenNotifIdsRef.current === null) {
+        // First poll only seeds the baseline; no resync on initial load
+        seenNotifIdsRef.current = new Set(list.map(n => n.id))
+        return
+      }
+      const fresh = list.filter(n => !seenNotifIdsRef.current.has(n.id))
+      // A join-request decision changes membership server-side; resync so the
+      // Joined/Pending state updates without a manual page refresh
+      if (fresh.some(n => n.type === 'JOIN_REQUEST_APPROVED' || n.type === 'JOIN_REQUEST_REJECTED')) {
+        refreshUser?.()
+      }
+      for (const n of list) seenNotifIdsRef.current.add(n.id)
     } catch {
       // Ignored
     }
-  }, [user])
+  }, [user, refreshUser])
   useEffect(() => {
     let active = true
     Promise.resolve().then(() => {
@@ -834,7 +849,7 @@ export default function App() {
     const oldSubs = user?.subscriptions || [];
     updateUser({ subscriptions: oldSubs.filter(s => s.subredditId !== sub.id) });
     try {
-      const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({}) });
+      const res = await fetch(`${API}/subreddits/${n}/join`, { method: 'POST', headers: { ...bearerJson() }, body: JSON.stringify({ leave: true }) });
       if (!res.ok) throw new Error();
       toast(`Left d/${n}`);
       fetchAll();
@@ -918,9 +933,14 @@ export default function App() {
       if (data.action === 'requested') {
         setPendingJoinSubs(prev => new Set([...prev, n]));
         toast.success(`Application submitted to d/${n}! Moderators will review it.`);
+      } else if (data.action === 'left') {
+        // Server says we are no longer a member (stale local state) — sync down
+        setJoinedSubs(prev => { const nx = new Set(prev); nx.delete(n); return nx; });
+        updateUser({ subscriptions: (user.subscriptions || []).filter(s => s.subredditId !== sub.id) });
+        toast(`Left d/${n}`);
       } else {
         setJoinedSubs(prev => new Set([...prev, n]));
-        updateUser({ subscriptions: [...(user.subscriptions || []), { subredditId: sub.id }] });
+        updateUser({ subscriptions: [...(user.subscriptions || []).filter(s => s.subredditId !== sub.id), { subredditId: sub.id }] });
         toast.success(`Joined d/${n}!`);
       }
       fetchAll();
@@ -1742,7 +1762,7 @@ export default function App() {
             onSuccess={(data, name) => {
               joinedSubs.add(name)
               setJoinedSubs(new Set(joinedSubs))
-              updateUser({ subscriptions: [...(user?.subscriptions || []), { subredditId: data.id }] })
+              updateUser({ subscriptions: [...(user?.subscriptions || []).filter(s => s.subredditId !== data.id), { subredditId: data.id }] })
               fetchAll()
               navSubreddit(name)
             }}
