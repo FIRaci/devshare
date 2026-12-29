@@ -128,11 +128,17 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       const r = await fetch(`${API}/subreddits/${subredditName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...bearer() },
-        body: JSON.stringify({ description: desc, category, tags, requirePostApproval })
+        body: JSON.stringify({
+          description: desc,
+          category,
+          tags,
+          requirePostApproval,
+          ...(currentSub?.updatedAt ? { expectedUpdatedAt: currentSub.updatedAt } : {}),
+        })
       })
       const d = await r.json().catch(() => ({}))
-      if (r.status === 404) {
-        toast.error(d.error || 'This community was deleted', { id: tid })
+      if (r.status === 404 || r.status === 409) {
+        toast.error(d.error || (r.status === 404 ? 'This community was deleted' : 'Settings were updated elsewhere. Refreshing...'), { id: tid })
         onSaved?.()
         onClose()
         return
@@ -185,11 +191,14 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
       const r = await fetch(`${API}/subreddits/${subredditName}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...bearer() },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          ...payload,
+          ...(currentSub?.updatedAt ? { expectedUpdatedAt: currentSub.updatedAt } : {}),
+        })
       })
       const d = await r.json().catch(() => ({}))
-      if (r.status === 404) {
-        toast.error(d.error || 'This community was deleted', { id: tid })
+      if (r.status === 404 || r.status === 409) {
+        toast.error(d.error || (r.status === 404 ? 'This community was deleted' : 'Settings were updated elsewhere. Refreshing...'), { id: tid })
         onSaved?.()
         onClose()
         return

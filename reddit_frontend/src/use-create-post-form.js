@@ -205,7 +205,10 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
         tags: Array.isArray(newPost.tags) ? newPost.tags : [],
         subredditId: targetSubId,
         ...(isEdit
-          ? { ...(attachmentsTouched ? { attachments } : {}) }
+          ? {
+              ...(attachmentsTouched ? { attachments } : {}),
+              ...(initialPost?.updatedAt ? { expectedUpdatedAt: initialPost.updatedAt } : {}),
+            }
           : { attachments: attachments.length ? attachments : undefined }
         )
       }

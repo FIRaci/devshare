@@ -31,6 +31,7 @@ const editPostSchema = z.object({
   tags: z.array(z.string()).optional(),
   attachments: z.array(z.any()).optional(),
   subredditId: z.string().optional(),
+  expectedUpdatedAt: z.string().optional(),
 });
 
 const noteSchema = z.object({
@@ -761,6 +762,11 @@ postRoutes.patch(
     });
     if (!post) return res.status(404).json({ error: "Post was deleted and can no longer be edited" });
     if (post.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
+    if (body.expectedUpdatedAt && post.updatedAt.toISOString() !== body.expectedUpdatedAt) {
+      return res.status(409).json({
+        error: "This post was updated elsewhere while you were editing. Please refresh to see the latest version.",
+      });
+    }
 
     const isSubMod =
       req.userRole === "ADMIN" ||

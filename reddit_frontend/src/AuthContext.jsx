@@ -27,7 +27,7 @@ export function AuthProvider({ children }) {
       const res = await fetch(`${API}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` }
       })
-      if (res.status === 401) { clearAuth(); return null }
+      if (res.status === 401 || res.status === 404) { clearAuth(); return null }
       if (!res.ok) return null
       const fresh = await res.json()
       localStorage.setItem('ds_user', JSON.stringify(fresh))

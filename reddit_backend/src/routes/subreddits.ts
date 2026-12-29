@@ -23,6 +23,7 @@ const updateSubSchema = z.object({
   joinPolicy: z.enum(["OPEN", "APPROVAL_REQUIRED"]).optional(),
   rules: z.array(z.any()).optional(),
   joinQuestions: z.array(z.string()).optional(),
+  expectedUpdatedAt: z.string().optional(),
 });
 
 const createSubSchema = z.object({
@@ -35,6 +36,7 @@ const createSubSchema = z.object({
   joinPolicy: z.enum(["OPEN", "APPROVAL_REQUIRED"]).optional(),
   rules: z.array(z.any()).optional(),
   joinQuestions: z.array(z.string()).optional(),
+  expectedUpdatedAt: z.string().optional(),
 });
 
 const moderatePostSchema = z.object({
@@ -194,6 +196,11 @@ subredditRoutes.patch(
     if (sub.creatorId !== userId && userRole !== "ADMIN") {
       return res.status(403).json({ error: "Only the creator or an admin can update community settings" });
     }
+    if (req.body.expectedUpdatedAt && sub.updatedAt.toISOString() !== req.body.expectedUpdatedAt) {
+      return res.status(409).json({
+        error: "Community settings were updated by someone else while you were editing. Please refresh.",
+      });
+    }
 
     try {
       const body = req.body;
@@ -233,9 +240,18 @@ subredditRoutes.post(
 
     try {
       const body = req.body;
+      const cleanName = body.name.trim();
+      const dupSub = await db.subreddit.findFirst({
+        where: { name: { equals: cleanName, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (dupSub) {
+        return res.status(409).json({ error: "A community with this name already exists" });
+      }
+
       const subreddit = await db.subreddit.create({
         data: {
-          name: body.name,
+          name: cleanName,
           description: body.description,
           category: sanitizeCategory(body.category),
           tags: normalizeTags(body.tags),
