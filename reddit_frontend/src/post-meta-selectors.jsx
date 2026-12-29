@@ -8,6 +8,7 @@ export function PostMetaSelectors({
   onSubredditChange,
   currentSub,
   lockedSubreddit = null,
+  isEdit = false,
   hasError = false
 }) {
   const [open, setOpen] = useState(false)
@@ -50,7 +51,9 @@ export function PostMetaSelectors({
         <span className="blog-community-badge locked">
           <Lock size={12} /> d/{lockedSubreddit.name}
         </span>
-        <span className="blog-locked-hint">Posting in current community</span>
+        <span className="blog-locked-hint">
+          {isEdit ? 'Original community (locked while editing)' : 'Posting in current community'}
+        </span>
       </div>
     )
   }

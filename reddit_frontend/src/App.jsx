@@ -395,7 +395,9 @@ function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction,
             <button className="action-btn" onClick={e=>{e.stopPropagation(); if(!user){onAuthRequired?.();return} onAction('REPORT', post)}} style={{color:'var(--red)'}}>Report</button>
             {(user?.role === 'ADMIN' || user?.username === post.author?.username) && (
               <>
-                <button className="action-btn" onClick={e=>{e.stopPropagation(); onAction('EDIT_POST', post)}} style={{color:'var(--text-2)'}}>Edit</button>
+                {user?.username === post.author?.username && (
+                  <button className="action-btn" onClick={e=>{e.stopPropagation(); onAction('EDIT_POST', post)}} style={{color:'var(--text-2)'}}>Edit</button>
+                )}
                 <button className="action-btn" onClick={e=>{e.stopPropagation(); onAction('DELETE', post)}} style={{color:'var(--red)'}}>Delete</button>
               </>
             )}

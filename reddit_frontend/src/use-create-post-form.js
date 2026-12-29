@@ -40,7 +40,9 @@ function buildBaseline(post, lockedSubId = '') {
 
 export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, userId = null, onSuccess, onClose }) {
   const isEdit = Boolean(initialPost)
-  const lockedSubId = !isEdit && lockedSubreddit?.id ? lockedSubreddit.id : ''
+  const lockedSubId = isEdit
+    ? (initialPost?.subredditId || initialPost?.subreddit?.id || '')
+    : (lockedSubreddit?.id || '')
   const draftKey = getDraftStorageKey(userId, initialPost?.id || null)
   const baseline = useMemo(() => buildBaseline(initialPost, lockedSubId), [initialPost, lockedSubId])
 

@@ -99,13 +99,27 @@ const CreatePostModal = React.memo(function CreatePostModal({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [isDirty, saveDraftNow])
 
-  const availableSubreddits = useMemo(
-    () => subreddits.filter(s => joinedSubs.has(s.name)),
-    [subreddits, joinedSubs]
-  )
+  const availableSubreddits = useMemo(() => {
+    const joined = subreddits.filter(s => joinedSubs.has(s.name))
+    if (isEdit) {
+      const origId = initialPost?.subredditId || initialPost?.subreddit?.id
+      if (origId && !joined.some(s => s.id === origId)) {
+        const origSub = subreddits.find(s => s.id === origId) || initialPost?.subreddit
+        if (origSub) return [origSub, ...joined]
+      }
+    }
+    return joined
+  }, [subreddits, joinedSubs, isEdit, initialPost])
 
-  const currentSub = lockedSubreddit || availableSubreddits.find(s => s.id === newPost.subredditId)
-  const canRenderForm = Boolean(lockedSubreddit) || availableSubreddits.length > 0
+  const editLockedSub = useMemo(() => {
+    if (!isEdit) return null
+    const origId = initialPost?.subredditId || initialPost?.subreddit?.id
+    return subreddits.find(s => s.id === origId) || initialPost?.subreddit || null
+  }, [isEdit, initialPost, subreddits])
+
+  const effectiveLockedSub = isEdit ? editLockedSub : lockedSubreddit
+  const currentSub = effectiveLockedSub || availableSubreddits.find(s => s.id === newPost.subredditId)
+  const canRenderForm = Boolean(effectiveLockedSub) || availableSubreddits.length > 0
 
   const renderMetaFields = () => (
     <>
@@ -114,7 +128,8 @@ const CreatePostModal = React.memo(function CreatePostModal({
         subredditId={newPost.subredditId}
         onSubredditChange={subredditId => setNewPost(p => ({ ...p, subredditId }))}
         currentSub={currentSub}
-        lockedSubreddit={!isEdit ? lockedSubreddit : null}
+        lockedSubreddit={effectiveLockedSub}
+        isEdit={isEdit}
         hasError={missingFields.includes('community')}
       />
 
