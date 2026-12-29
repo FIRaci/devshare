@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db } from "../db";
+import { db, invalidateCache } from "../db";
+import { invalidateBm25Index } from "../utils/bm25-search";
+import { isPrismaNotFound, isPrismaUniqueError, transferSubredditOwnership } from "../utils/community-ownership";
 import { signJwt } from "../utils/jwt";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { asyncHandler, validateBody } from "../utils/validate";
@@ -71,12 +73,19 @@ authRoutes.post(
   "/register",
   validateBody(registerSchema),
   asyncHandler(async (req, res) => {
-    const { username, email, password } = req.body;
+    const username = req.body.username.trim();
+    const email = req.body.email.trim().toLowerCase();
+    const password = req.body.password;
     const existing = await db.user.findFirst({
-      where: { OR: [{ username }, { email }] },
+      where: {
+        OR: [
+          { username: { equals: username, mode: "insensitive" } },
+          { email: { equals: email, mode: "insensitive" } },
+        ],
+      },
     });
     if (existing) {
-      return res.status(400).json({ error: "Account with that username or email already exists" });
+      return res.status(409).json({ error: "Account with that username or email already exists" });
     }
     try {
       const hashedPassword = await hashPassword(password);
@@ -87,6 +96,9 @@ authRoutes.post(
       const token = signJwt({ id: user.id, role: user.role });
       return res.json({ user, token, message: "Account created successfully" });
     } catch (e) {
+      if (isPrismaUniqueError(e)) {
+        return res.status(409).json({ error: "Account with that username or email already exists" });
+      }
       console.error(e);
       return res.status(500).json({ error: "Failed to create account" });
     }
@@ -97,9 +109,15 @@ authRoutes.post(
   "/login",
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
-    const { identifier, password } = req.body;
+    const identifier = req.body.identifier.trim();
+    const password = req.body.password;
     const user = await db.user.findFirst({
-      where: { OR: [{ username: identifier }, { email: identifier }] },
+      where: {
+        OR: [
+          { username: { equals: identifier, mode: "insensitive" } },
+          { email: { equals: identifier, mode: "insensitive" } },
+        ],
+      },
       include: {
         subscriptions: true,
         favoriteCommunities: { select: { subredditId: true } },
@@ -269,14 +287,37 @@ authRoutes.delete(
     const user = await db.user.findUnique({ where: { id: userId } });
     if (!user) return res.status(404).json({ error: "User not found" });
 
+    if (user.role === "ADMIN") {
+      const adminCount = await db.user.count({ where: { role: "ADMIN" } });
+      if (adminCount <= 1) {
+        return res.status(400).json({ error: "Cannot delete the last remaining administrator account" });
+      }
+    }
+
     const ok = await verifyPassword(req.body.password, user.password);
     if (!ok) return res.status(400).json({ error: "Password verification failed" });
 
-    await db.$transaction(async (tx) => {
-      await tx.report.deleteMany({ where: { reporterId: userId } });
-      await tx.subreddit.updateMany({ where: { creatorId: userId }, data: { creatorId: null } });
-      await tx.user.delete({ where: { id: userId } });
-    });
+    try {
+      await db.$transaction(async (tx) => {
+        const ownedSubs = await tx.subreddit.findMany({
+          where: { creatorId: userId },
+          select: { id: true },
+        });
+        for (const sub of ownedSubs) {
+          await transferSubredditOwnership(tx, sub.id, userId, "CREATOR_DELETED");
+        }
+        await tx.report.deleteMany({ where: { reporterId: userId } });
+        await tx.user.delete({ where: { id: userId } });
+      });
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Account was already deleted" });
+      }
+      throw err;
+    }
+    invalidateCache("subs:");
+    invalidateCache("posts:");
+    invalidateBm25Index();
     return res.json({ message: "Account permanently deleted" });
   })
 );
@@ -284,12 +325,40 @@ authRoutes.delete(
 authRoutes.get(
   "/me/:username",
   asyncHandler(async (req, res) => {
-    const user = await db.user.findFirst({
+    const viewerId = req.userId;
+    const viewerRole = req.userRole;
+    const baseUser = await db.user.findFirst({
       where: { username: { equals: req.params.username, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (!baseUser) return res.status(404).json({ error: "User not found" });
+
+    const isSelfOrAdmin = Boolean(viewerId && (viewerId === baseUser.id || viewerRole === "ADMIN"));
+    const subVisibility =
+      viewerRole === "ADMIN"
+        ? {}
+        : viewerId
+          ? {
+              OR: [
+                { isPrivate: false },
+                { creatorId: viewerId },
+                { moderators: { some: { id: viewerId } } },
+                { subscribers: { some: { userId: viewerId } } },
+              ],
+            }
+          : { isPrivate: false };
+
+    const postWhere: any = {
+      ...(isSelfOrAdmin ? {} : { status: "APPROVED" }),
+      subreddit: subVisibility,
+    };
+
+    const user = await db.user.findUnique({
+      where: { id: baseUser.id },
       select: {
         id: true,
         username: true,
-        email: true,
+        email: isSelfOrAdmin,
         bio: true,
         avatarColor: true,
         avatarUrl: true,
@@ -299,6 +368,7 @@ authRoutes.get(
         createdAt: true,
         subscriptions: true,
         posts: {
+          where: postWhere,
           include: {
             subreddit: true,
             _count: { select: { comments: true, votes: true } },
@@ -309,6 +379,12 @@ authRoutes.get(
           take: 10,
         },
         comments: {
+          where: {
+            post: {
+              ...(viewerRole === "ADMIN" ? {} : { status: "APPROVED" }),
+              subreddit: subVisibility,
+            },
+          },
           include: { post: { include: { subreddit: true } } },
           orderBy: { createdAt: "desc" },
           take: 10,

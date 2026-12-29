@@ -66,10 +66,10 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
 
   const fetchProfile = useCallback(() => {
     setLoading(true)
-    fetch(`${API}/auth/me/${username}`)
+    fetch(`${API}/auth/me/${username}`, { headers: bearer() })
       .then(r => r.json())
       .then(d => {
-        if (d.error) { setLoading(false); return }
+        if (d.error) { setProfile(null); setLoading(false); return }
         setProfile(d)
         setEditForm({ newUsername: d.username, bio: d.bio ?? '', avatarColor: d.avatarColor ?? '#5C7CFA', avatarUrl: d.avatarUrl ?? '', bannerUrl: d.bannerUrl ?? '' })
         if (d.username !== username && onUsernameChange) {
@@ -77,7 +77,7 @@ export default function ProfilePage({ username, onBack, onPostClick, onUsernameC
         }
         setLoading(false)
       })
-      .catch(() => setLoading(false))
+      .catch(() => { setProfile(null); setLoading(false) })
   }, [username, onUsernameChange])
 
   useEffect(() => {
