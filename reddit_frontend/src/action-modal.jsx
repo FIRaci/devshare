@@ -96,19 +96,55 @@ const ActionModal = React.memo(function ActionModal({
             reason: combinedReason
           })
         })
-        if (!res.ok) throw new Error()
+        const data = await res.json().catch(() => ({}))
+        if (res.status === 404) {
+          toast.error(data.error || 'This content was already deleted', { id: tid })
+          onSuccess?.({ type: 'STALE_REMOVED', originalType: type, post })
+          onClose()
+          return
+        }
+        if (res.status === 409) {
+          toast(data.error || 'You already reported this content', { id: tid })
+          onClose()
+          return
+        }
+        if (!res.ok) throw new Error(data.error || 'Failed to submit report')
         toast.success('Report submitted to Admins!', { id: tid })
         onSuccess?.({ type, post, reason: combinedReason })
       } else if (type === 'DELETE') {
-        await fetch(`${API}/posts/${post.id}`, { method: 'DELETE', headers: { ...bearer() } })
+        const res = await fetch(`${API}/posts/${post.id}`, { method: 'DELETE', headers: { ...bearer() } })
+        const data = await res.json().catch(() => ({}))
+        if (res.status === 404) {
+          toast(data.error || 'Post was already deleted', { id: tid })
+          onSuccess?.({ type, post })
+          onClose()
+          return
+        }
+        if (!res.ok) throw new Error(data.error || 'Failed to delete post')
         toast.success('Post deleted', { id: tid })
         onSuccess?.({ type, post })
       } else if (type === 'DELETE_COMMENT') {
-        await fetch(`${API}/comments/${post.id}`, { method: 'DELETE', headers: { ...bearer() } })
+        const res = await fetch(`${API}/comments/${post.id}`, { method: 'DELETE', headers: { ...bearer() } })
+        const data = await res.json().catch(() => ({}))
+        if (res.status === 404) {
+          toast(data.error || 'Comment was already deleted', { id: tid })
+          onSuccess?.({ type, post })
+          onClose()
+          return
+        }
+        if (!res.ok) throw new Error(data.error || 'Failed to delete comment')
         toast.success('Comment deleted', { id: tid })
         onSuccess?.({ type, post })
       } else if (type === 'DELETE_SUB') {
-        await fetch(`${API}/subreddits/${post.subreddit?.name || post.name}`, { method: 'DELETE', headers: { ...bearer() } })
+        const res = await fetch(`${API}/subreddits/${post.subreddit?.name || post.name}`, { method: 'DELETE', headers: { ...bearer() } })
+        const data = await res.json().catch(() => ({}))
+        if (res.status === 404) {
+          toast(data.error || 'Community was already deleted', { id: tid })
+          onSuccess?.({ type, post })
+          onClose()
+          return
+        }
+        if (!res.ok) throw new Error(data.error || 'Failed to delete community')
         toast.success('Community deleted', { id: tid })
         onSuccess?.({ type, post })
       } else if (type === 'NOTE') {
@@ -118,17 +154,25 @@ const ActionModal = React.memo(function ActionModal({
           setSubmitting(false)
           return
         }
-        await fetch(`${API}/posts/${post.id}/note`, {
+        const res = await fetch(`${API}/posts/${post.id}/note`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...bearer() },
           body: JSON.stringify({ communityNote: cleanNote })
         })
+        const data = await res.json().catch(() => ({}))
+        if (res.status === 404) {
+          toast.error(data.error || 'Post was deleted and no longer exists', { id: tid })
+          onSuccess?.({ type: 'STALE_REMOVED', originalType: 'NOTE', post })
+          onClose()
+          return
+        }
+        if (!res.ok) throw new Error(data.error || 'Failed to add note')
         toast.success('Note added!', { id: tid })
         onSuccess?.({ type, post, note: cleanNote })
       }
       onClose()
-    } catch {
-      toast.error('Action failed', { id: tid })
+    } catch (err) {
+      toast.error(err?.message || 'Action failed', { id: tid })
     } finally {
       setSubmitting(false)
     }
@@ -143,15 +187,22 @@ const ActionModal = React.memo(function ActionModal({
         headers: { 'Content-Type': 'application/json', ...bearer() },
         body: JSON.stringify(payload)
       })
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 404) {
+        toast.error(data.error || 'Comment was deleted while you were editing', { id: tid })
+        onSuccess?.({ type: 'STALE_REMOVED', originalType: 'EDIT_COMMENT', post })
+        onClose()
+        return
+      }
       if (res.ok) {
         toast.success('Comment updated', { id: tid })
         onSuccess?.({ type: 'EDIT_COMMENT', post, content, attachments: updatedAttachments })
         onClose()
       } else {
-        throw new Error()
+        throw new Error(data.error || 'Failed to save')
       }
-    } catch {
-      toast.error('Failed to save', { id: tid })
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save', { id: tid })
     }
   }
 

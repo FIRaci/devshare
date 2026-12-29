@@ -170,11 +170,20 @@ communityMemberRoutes.patch(
     const target = await db.user.findUnique({ where: { id: memberId } });
     if (!target) return res.status(404).json({ error: "User not found" });
 
-    await db.subreddit.update({
-      where: { id: sub.id },
-      data: {
-        moderators: body.role === "MODERATOR" ? { connect: { id: memberId } } : { disconnect: { id: memberId } },
-      },
+    await db.$transaction(async (tx) => {
+      await tx.subreddit.update({
+        where: { id: sub.id },
+        data: {
+          moderators: body.role === "MODERATOR" ? { connect: { id: memberId } } : { disconnect: { id: memberId } },
+        },
+      });
+      if (body.role === "MODERATOR") {
+        await tx.subscription.upsert({
+          where: { userId_subredditId: { userId: memberId, subredditId: sub.id } },
+          update: {},
+          create: { userId: memberId, subredditId: sub.id },
+        });
+      }
     });
     invalidateCache("subs:");
 
@@ -254,6 +263,12 @@ communityMemberRoutes.patch(
         });
 
         if (isBanned) {
+          await tx.post.deleteMany({
+            where: { subredditId: sub.id, authorId: memberId, status: "PENDING" },
+          });
+          await tx.communityJoinRequest.deleteMany({
+            where: { subredditId: sub.id, userId: memberId, status: "PENDING" },
+          });
           await tx.subscription.deleteMany({
             where: { subredditId: sub.id, userId: memberId },
           });
@@ -306,6 +321,12 @@ communityMemberRoutes.post(
     if (denyReason) return res.status(403).json({ error: denyReason });
 
     await db.$transaction(async (tx) => {
+      await tx.post.deleteMany({
+        where: { subredditId: sub.id, authorId: memberId, status: "PENDING" },
+      });
+      await tx.communityJoinRequest.deleteMany({
+        where: { subredditId: sub.id, userId: memberId, status: "PENDING" },
+      });
       await tx.subscription.deleteMany({
         where: { subredditId: sub.id, userId: memberId },
       });

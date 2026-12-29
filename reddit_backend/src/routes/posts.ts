@@ -7,6 +7,7 @@ import { invalidateBm25Index } from "../utils/bm25-search";
 import { fetchLinkPreview } from "../utils/link-preview-helper";
 import { normalizeTag, normalizeTags } from "../utils/tag-helper";
 import { getEffectiveMemberState } from "../utils/community-moderation";
+import { isPrismaFkError, isPrismaNotFound } from "../utils/community-ownership";
 import { asyncHandler, validateBody } from "../utils/validate";
 
 const createPostSchema = z.object({
@@ -216,7 +217,7 @@ postRoutes.get(
 postRoutes.get(
   "/saved",
   asyncHandler(async (req, res) => {
-    const userId = req.userId;
+    const { userId, userRole } = req;
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
     const bookmarks = await db.bookmark.findMany({
       where: { userId },
@@ -224,7 +225,13 @@ postRoutes.get(
         post: {
           include: {
             author: { select: { id: true, username: true, karma: true, avatarColor: true, avatarUrl: true } },
-            subreddit: { include: { creator: { select: { id: true, username: true } } } },
+            subreddit: {
+              include: {
+                creator: { select: { id: true, username: true } },
+                moderators: { select: { id: true } },
+                subscribers: { where: { userId }, select: { userId: true } },
+              },
+            },
             _count: { select: { comments: true, votes: true } },
             votes: { select: { type: true, userId: true } },
             bookmarks: { select: { userId: true } },
@@ -233,7 +240,20 @@ postRoutes.get(
       },
       orderBy: { createdAt: "desc" },
     });
-    return res.json(bookmarks.map((b) => b.post));
+
+    const visiblePosts = bookmarks
+      .map((b) => b.post)
+      .filter((p) => {
+        if (!p) return false;
+        const isMod =
+          userRole === "ADMIN" ||
+          p.subreddit.creatorId === userId ||
+          p.subreddit.moderators.some((m) => m.id === userId);
+        if (p.status !== "APPROVED" && p.authorId !== userId && !isMod) return false;
+        if (p.subreddit.isPrivate && !isMod && p.subreddit.subscribers.length === 0) return false;
+        return true;
+      });
+    return res.json(visiblePosts);
   })
 );
 
@@ -406,12 +426,17 @@ postRoutes.post(
       where: { id: body.subredditId },
       include: { moderators: { select: { id: true } } },
     });
-    if (!subreddit) return res.status(400).json({ error: "Subreddit not found" });
+    if (!subreddit) return res.status(404).json({ error: "Community not found or was deleted" });
+
+    const isCommunityAdmin =
+      userRole === "ADMIN" ||
+      subreddit.creatorId === userId ||
+      subreddit.moderators.some((m) => m.id === userId);
 
     const isMember = await db.subscription.findUnique({
       where: { userId_subredditId: { userId, subredditId: body.subredditId } },
     });
-    if (!isMember) {
+    if (!isMember && !isCommunityAdmin) {
       return res.status(403).json({
         error: `You must join d/${subreddit.name} before you can post in this community`,
         requiresJoin: true,
@@ -438,11 +463,6 @@ postRoutes.post(
           })
         );
       }
-
-      const isCommunityAdmin =
-        userRole === "ADMIN" ||
-        subreddit.creatorId === userId ||
-        subreddit.moderators.some((m) => m.id === userId);
 
       const memberState = isCommunityAdmin ? null : await getEffectiveMemberState(subreddit.id, userId);
       if (memberState?.isBanned) {
@@ -541,13 +561,22 @@ postRoutes.post(
       where: { id },
       include: { subreddit: { include: { moderators: { select: { id: true } } } } },
     });
-    if (!post) return res.status(404).json({ error: "Post not found" });
+    if (!post) return res.status(404).json({ error: "Post not found or was deleted" });
 
     const isSubMod =
       userRole === "ADMIN" ||
       post.subreddit.creatorId === userId ||
       post.subreddit.moderators.some((m) => m.id === userId);
     if (!isSubMod) {
+      if (post.status !== "APPROVED") {
+        return res.status(403).json({ error: "Cannot vote on an unapproved post" });
+      }
+      if (post.subreddit.isPrivate) {
+        const subMem = await db.subscription.findUnique({
+          where: { userId_subredditId: { userId, subredditId: post.subredditId } },
+        });
+        if (!subMem) return res.status(403).json({ error: "This post belongs to a private community" });
+      }
       const mState = await getEffectiveMemberState(post.subredditId, userId);
       if (mState.isBanned || !mState.canVote) {
         return res.status(403).json({ error: `Voting is restricted for your account in d/${post.subreddit.name}` });
@@ -599,6 +628,9 @@ postRoutes.post(
       invalidateCache("posts:");
       return res.json({ action: "voted" });
     } catch (e) {
+      if (isPrismaNotFound(e) || isPrismaFkError(e)) {
+        return res.status(404).json({ error: "Post was deleted" });
+      }
       console.error(e);
       return res.status(400).json({ error: "Could not vote" });
     }
@@ -608,11 +640,30 @@ postRoutes.post(
 postRoutes.post(
   "/:id/save",
   asyncHandler(async (req, res) => {
-    const userId = req.userId;
+    const { userId, userRole } = req;
     const id = req.params.id;
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
-    const post = await db.post.findUnique({ where: { id } });
-    if (!post) return res.status(404).json({ error: "Post not found" });
+    const post = await db.post.findUnique({
+      where: { id },
+      include: { subreddit: { include: { moderators: { select: { id: true } } } } },
+    });
+    if (!post) return res.status(404).json({ error: "Post not found or was deleted" });
+
+    const isSubMod =
+      userRole === "ADMIN" ||
+      post.subreddit.creatorId === userId ||
+      post.subreddit.moderators.some((m) => m.id === userId);
+    if (!isSubMod && post.authorId !== userId) {
+      if (post.status !== "APPROVED") {
+        return res.status(403).json({ error: "Cannot save an unapproved post" });
+      }
+      if (post.subreddit.isPrivate) {
+        const subMem = await db.subscription.findUnique({
+          where: { userId_subredditId: { userId, subredditId: post.subredditId } },
+        });
+        if (!subMem) return res.status(403).json({ error: "This post belongs to a private community" });
+      }
+    }
 
     try {
       const existing = await db.bookmark.findUnique({
@@ -620,7 +671,7 @@ postRoutes.post(
       });
 
       if (existing) {
-        await db.bookmark.delete({ where: { userId_postId: { userId, postId: id } } });
+        await db.bookmark.deleteMany({ where: { userId, postId: id } });
         invalidateCache("posts:");
         return res.json({ saved: false });
       }
@@ -628,6 +679,9 @@ postRoutes.post(
       invalidateCache("posts:");
       return res.json({ saved: true });
     } catch (e) {
+      if (isPrismaNotFound(e) || isPrismaFkError(e)) {
+        return res.status(404).json({ error: "Post was deleted" });
+      }
       console.error(e);
       return res.status(400).json({ error: "Could not toggle save" });
     }
@@ -645,20 +699,48 @@ postRoutes.delete(
       where: { id },
       include: { subreddit: { include: { moderators: { select: { id: true } } } } },
     });
-    if (!post) return res.status(404).json({ error: "Not found" });
+    if (!post) return res.status(404).json({ error: "Post was already deleted", alreadyDeleted: true });
 
-    const isMod = post.subreddit.moderators.some((m) => m.id === userId);
+    const isMod =
+      post.subreddit.creatorId === userId ||
+      post.subreddit.moderators.some((m) => m.id === userId);
     if (post.authorId !== userId && userRole !== "ADMIN" && !isMod) {
       return res.status(403).json({ error: "Forbidden" });
     }
 
     try {
-      await db.post.delete({ where: { id } });
+      const del = await db.post.deleteMany({ where: { id } });
+      if (del.count === 0) {
+        return res.status(404).json({ error: "Post was already deleted", alreadyDeleted: true });
+      }
+
+      await db.report.updateMany({
+        where: { targetId: id, type: "POST", resolved: false },
+        data: { resolved: true },
+      });
+
+      if (post.authorId !== userId) {
+        const actorRoleLabel = userRole === "ADMIN" ? "an Admin" : "a Community Moderator";
+        await db.notification.create({
+          data: {
+            type: "MOD_ACTION",
+            userId: post.authorId,
+            actorId: userId,
+            subredditId: post.subredditId,
+            message: `Your post "${post.title.slice(0, 60)}" in d/${post.subreddit.name} was removed by ${actorRoleLabel}`,
+          },
+        });
+      }
+
       invalidateCache("posts:");
       invalidateBm25Index();
       invalidateCache("subs:");
+      invalidateCache("tags:");
       return res.json({ message: "Deleted" });
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Post was already deleted", alreadyDeleted: true });
+      }
       return res.status(500).json({ error: "Failed to delete" });
     }
   })
@@ -673,14 +755,28 @@ postRoutes.patch(
     const body = req.body;
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-    const post = await db.post.findUnique({ where: { id } });
-    if (!post) return res.status(404).json({ error: "Not found" });
+    const post = await db.post.findUnique({
+      where: { id },
+      include: { subreddit: { include: { moderators: { select: { id: true } } } } },
+    });
+    if (!post) return res.status(404).json({ error: "Post was deleted and can no longer be edited" });
     if (post.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
 
+    const isSubMod =
+      req.userRole === "ADMIN" ||
+      post.subreddit.creatorId === userId ||
+      post.subreddit.moderators.some((m) => m.id === userId);
+    if (!isSubMod) {
+      const mState = await getEffectiveMemberState(post.subredditId, userId);
+      if (mState.isBanned) {
+        return res.status(403).json({ error: `You are banned from d/${post.subreddit.name}` });
+      }
+    }
+
     try {
-      if (body.subredditId) {
+      if (body.subredditId && body.subredditId !== post.subredditId) {
         const newSub = await db.subreddit.findUnique({ where: { id: body.subredditId } });
-        if (!newSub) return res.status(400).json({ error: "Subreddit not found" });
+        if (!newSub) return res.status(404).json({ error: "Target community no longer exists" });
       }
 
       let attachments = body.attachments;
@@ -720,7 +816,13 @@ postRoutes.patch(
       invalidateCache("tags:");
       enqueuePostVectorSync(updatedPost.id);
       return res.json(updatedPost);
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Post was deleted while you were editing" });
+      }
+      if (isPrismaFkError(err)) {
+        return res.status(404).json({ error: "Target community no longer exists" });
+      }
       return res.status(500).json({ error: "Failed to edit" });
     }
   })
@@ -753,7 +855,10 @@ postRoutes.patch(
       }
       invalidateCache("posts:");
       return res.json(post);
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Post was deleted and no longer exists" });
+      }
       return res.status(500).json({ error: "Failed to add note" });
     }
   })

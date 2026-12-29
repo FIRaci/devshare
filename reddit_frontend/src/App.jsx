@@ -63,7 +63,7 @@ const VoteButtons = React.memo(function VoteButtons({ votes, onVote, onAuthRequi
 })
 
 // ── CommentItem ──────────────────────────────────────────────────────────────
-const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply, onAuthRequired, onAction, onUserClick, isMod }) {
+const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply, onAuthRequired, onAction, onUserClick, isMod, isPostAuthor }) {
   const { user } = useAuth()
   const [showReply, setShowReply] = useState(false)
   const [localVotes, setLocalVotes] = useState(comment.votes??[])
@@ -71,15 +71,25 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
   const handleVote = async (type) => {
     if (!user) { onAuthRequired?.(); return }
     const prev=localVotes; setLocalVotes(applyVote(localVotes,type,user.id))
-    try { const res=await fetch(`${API}/comments/${comment.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})}); if(!res.ok) throw new Error('Vote failed') }
-    catch { setLocalVotes(prev) }
+    try {
+      const res=await fetch(`${API}/comments/${comment.id}/vote`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify({type})});
+      if(!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Vote failed') }
+    }
+    catch (err) { setLocalVotes(prev); toast.error(err?.message || 'Vote failed') }
   }
 
   const submitReply = async (content, attachments) => {
     const payload = { content, postId: comment.postId, parentId: comment.id, attachments: attachments.length ? attachments : undefined }
     const res=await fetch(`${API}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify(payload)})
     if(res.ok){toast.success('Reply posted!');setShowReply(false);onReply()}
-    else toast.error('Reply failed')
+    else {
+      const d = await res.json().catch(() => ({}))
+      toast.error(d.error || 'Reply failed')
+      if (res.status === 404) {
+        setShowReply(false)
+        onReply()
+      }
+    }
   }
 
   const my=myVote(localVotes,user?.id),score=getScore(localVotes)
@@ -118,7 +128,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
         <div className="comment-actions">
           <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}setShowReply(s=>!s)}}><MessageSquare size={11}/> Reply</button>
           <button className="reply-btn" onClick={()=>{if(!user){onAuthRequired?.();return}onAction?.('REPORT_COMMENT', comment)}} style={{color:'var(--red)'}}>Report</button>
-          {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod) && (
+          {(user?.role === 'ADMIN' || user?.username === comment.author?.username || isMod || isPostAuthor) && (
             <>
               {user?.username === comment.author?.username && <button className="reply-btn" onClick={() => onAction?.('EDIT_COMMENT', comment)} style={{color:'var(--text-2)'}}>Edit</button>}
               <button className="reply-btn" onClick={() => onAction?.('DELETE_COMMENT', comment)} style={{color:'var(--red)'}}>Delete</button>
@@ -138,7 +148,7 @@ const CommentItem = React.memo(function CommentItem({ comment, depth=1, onReply,
             />
           </motion.div>}
         </AnimatePresence>
-        {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={2} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>}
+        {replyCount>0&&<div className="replies">{comment.replies.map(r=><CommentItem key={r.id} comment={{...r,postId:comment.postId}} depth={2} onReply={onReply} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod} isPostAuthor={isPostAuthor}/>)}</div>}
       </div>
     </div>
   )
@@ -180,12 +190,15 @@ const PostCard = React.memo(function PostCard({ post:init, onClick, onAuthRequir
     setPost(p => ({ ...p, bookmarks: nextBookmarks }))
     try {
       const res = await fetch(`${API}/posts/${post.id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer() } })
-      if (!res.ok) throw new Error()
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error || 'Failed to save')
+      }
       const data = await res.json()
       invalidateCache(nextBookmarks)
       if (data.saved) toast.success('Saved!')
       else toast('Removed')
-    } catch { setPost(p => ({ ...p, bookmarks: prev })); toast.error('Failed to save') }
+    } catch (err) { setPost(p => ({ ...p, bookmarks: prev })); toast.error(err?.message || 'Failed to save') }
   }
 
   const isSaved = post.bookmarks?.some(b => b.userId === user?.id)
@@ -278,7 +291,11 @@ function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction,
     const payload = { content, postId: post.id, attachments: attachments.length ? attachments : undefined }
     const r=await fetch(`${API}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...bearer()},body:JSON.stringify(payload)})
     if(r.ok){toast.success('Commented!');fetch2();setPost(p=>({...p,_count:{...p._count,comments:(p._count?.comments??0)+1}}))}
-    else{const d=await r.json().catch(()=>({})); toast.error(d.error || 'Comment failed')}
+    else{
+      const d=await r.json().catch(()=>({}))
+      toast.error(d.error || 'Comment failed')
+      if (r.status === 404) onBack?.()
+    }
   }
 
   // Moderator review: a pending post must be read in full here before approving
@@ -299,6 +316,12 @@ function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction,
         body: JSON.stringify({ action })
       })
       const d = await res.json().catch(() => ({}))
+      if (res.status === 404 || res.status === 409) {
+        toast(d.error || 'Post was already handled or deleted', { id: tid })
+        onPostModerated?.()
+        onBack?.()
+        return
+      }
       if (!res.ok) throw new Error(d.error || 'Action failed')
       setPost(p => ({ ...p, status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED' }))
       toast.success(action === 'APPROVE' ? 'Post approved & published!' : 'Post rejected', { id: tid })
@@ -404,7 +427,7 @@ function PostDetail({ post:init, refreshKey=0, onBack, onAuthRequired, onAction,
         }
         {sortedComments.length===0
           ?<div className="empty-comments"><MessageSquare size={34}/><p>No comments yet.</p></div>
-          :<div className="comment-list">{sortedComments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod}/>)}</div>
+          :<div className="comment-list">{sortedComments.map(c=><CommentItem key={c.id} comment={{...c,postId:post.id}} onReply={fetch2} onAuthRequired={onAuthRequired} onAction={onAction} onUserClick={onUserClick} isMod={isMod} isPostAuthor={user?.username === post.author?.username}/>)}</div>
         }
       </div>
     </motion.div>
@@ -780,14 +803,21 @@ export default function App() {
   const navOpenPostById = useCallback(async (postId) => {
     try {
       const r = await fetch(`${API}/posts/${postId}`, { headers: { ...bearer() } })
-      if (r.ok) {
-        const d = await r.json()
-        if (d && !d.error) {
-          navPost(d)
-          return
-        }
+      const d = await r.json().catch(() => ({}))
+      if (r.ok && d && !d.error) {
+        navPost(d)
+        return
       }
-      toast.error('Post not found or unavailable')
+      if (r.status === 404) {
+        setPosts(prev => prev.filter(p => p.id !== postId))
+        setHighlights(prev => ({
+          hot: (prev.hot || []).filter(p => p.id !== postId),
+          latest: (prev.latest || []).filter(p => p.id !== postId),
+        }))
+        toast.error('This post was deleted or no longer exists')
+        return
+      }
+      toast.error(d?.error || 'Post not found or unavailable')
     } catch {
       toast.error('Failed to load post')
     }
@@ -1117,6 +1147,14 @@ export default function App() {
     let active = true
     fetch(`${API}/subreddits/${selectedSub}`, { headers: { ...bearer() } })
       .then(async (res) => {
+        if (res.status === 404) {
+          if (active) {
+            toast.error('This community no longer exists')
+            navHome()
+            fetchAll(false)
+          }
+          return null
+        }
         if (!res.ok) return null
         return res.json()
       })
@@ -1125,7 +1163,7 @@ export default function App() {
       })
       .catch(() => {})
     return () => { active = false }
-  }, [selectedSub, user])
+  }, [selectedSub, user, navHome, fetchAll])
 
   const isSelectedSubOwnerOrAdmin = Boolean(
     user &&
@@ -1194,8 +1232,29 @@ export default function App() {
     setShowCreatePost(true)
   }
 
+  const removeDeletedPostFromState = useCallback((deletedId) => {
+    if (!deletedId) return
+    setPosts(prev => prev.filter(p => p.id !== deletedId))
+    setHighlights(prev => ({
+      hot: (prev.hot || []).filter(p => p.id !== deletedId),
+      latest: (prev.latest || []).filter(p => p.id !== deletedId),
+    }))
+    try {
+      const cached = sessionStorage.getItem('ds:posts')
+      if (cached) {
+        const list = JSON.parse(cached).filter(p => p.id !== deletedId)
+        sessionStorage.setItem('ds:posts', JSON.stringify(list))
+      }
+    } catch { /* Ignored */ }
+  }, [])
+
   const handlePostUpdated = (updated) => {
     if (!updated) return
+    if (updated._deleted) {
+      removeDeletedPostFromState(updated.id)
+      if (selectedPost?.id === updated.id) navHome()
+      return
+    }
     setPosts(prev => prev.map(p => p.id === updated.id ? updated : p))
     if (selectedPost?.id === updated.id) setSelectedPost(updated)
     const cached = sessionStorage.getItem('ds:posts')
@@ -1222,23 +1281,23 @@ export default function App() {
     setActionModal({ type, post })
   }
 
-  const handleActionSuccess = ({ type, note }) => {
-    if (type === 'DELETE') {
-      const deletedId = actionModal?.post?.id
-      if (deletedId) {
-        setPosts(prev => prev.filter(p => p.id !== deletedId))
-        setHighlights(prev => ({
-          hot: (prev.hot || []).filter(p => p.id !== deletedId),
-          latest: (prev.latest || []).filter(p => p.id !== deletedId),
-        }))
-        try {
-          const cached = sessionStorage.getItem('ds:posts')
-          if (cached) {
-            const list = JSON.parse(cached).filter(p => p.id !== deletedId)
-            sessionStorage.setItem('ds:posts', JSON.stringify(list))
-          }
-        } catch { /* Ignored */ }
+  const handleActionSuccess = ({ type, originalType, post: targetItem, note }) => {
+    if (type === 'STALE_REMOVED') {
+      if (originalType === 'EDIT_COMMENT' || originalType === 'REPORT_COMMENT') {
+        setCommentsRefreshKey(k => k + 1)
+      } else if (originalType === 'REPORT_SUB') {
+        navHome()
+        fetchAll(false)
+      } else {
+        const staleId = targetItem?.id || actionModal?.post?.id
+        removeDeletedPostFromState(staleId)
+        if (selectedPost?.id === staleId) navHome()
       }
+      return
+    }
+    if (type === 'DELETE') {
+      const deletedId = targetItem?.id || actionModal?.post?.id
+      removeDeletedPostFromState(deletedId)
       if (selectedPost) navHome()
       fetchAll(false)
     } else if (type === 'DELETE_COMMENT' || type === 'EDIT_COMMENT') {
@@ -1358,6 +1417,9 @@ export default function App() {
                                 setShowNotifs(false)
                               } else if (n.subredditName) {
                                 navSubreddit(n.subredditName)
+                                setShowNotifs(false)
+                              } else if (n.subredditId) {
+                                toast.error('This community no longer exists')
                                 setShowNotifs(false)
                               }
                             }}

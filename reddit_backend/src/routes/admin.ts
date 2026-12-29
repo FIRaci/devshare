@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db, invalidateCache } from "../db";
 import { ensureBotSchedulerConfig } from "../bots/bot-personas";
 import { triggerBotCycle } from "../bots/bot-scheduler";
+import { isPrismaNotFound, transferSubredditOwnership } from "../utils/community-ownership";
 import { asyncHandler, validateBody } from "../utils/validate";
 
 function requireAdmin(userId: string | undefined, userRole: string | undefined, res: Response): boolean {
@@ -120,17 +121,38 @@ adminRoutes.delete(
       return res.status(400).json({ error: "Cannot delete your own admin account" });
     }
 
+    const target = await db.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!target) {
+      return res.status(404).json({ error: "User not found or already deleted" });
+    }
+    if (target.role === "ADMIN") {
+      const adminCount = await db.user.count({ where: { role: "ADMIN" } });
+      if (adminCount <= 1) {
+        return res.status(400).json({ error: "Cannot delete the last remaining admin account" });
+      }
+    }
+
     try {
       await db.$transaction(async (tx) => {
         await tx.report.deleteMany({ where: { reporterId: id } });
-        await tx.subreddit.updateMany({ where: { creatorId: id }, data: { creatorId: null } });
+        const ownedSubs = await tx.subreddit.findMany({
+          where: { creatorId: id },
+          select: { id: true },
+        });
+        for (const sub of ownedSubs) {
+          await transferSubredditOwnership(tx, sub.id, id, "CREATOR_DELETED");
+        }
         await tx.user.delete({ where: { id } });
       });
       invalidateCache("posts:");
       invalidateCache("subs:");
-      return res.json({ message: "User deleted" });
-    } catch {
-      return res.status(404).json({ error: "User not found" });
+      invalidateCache("tags:");
+      return res.json({ message: "User deleted and owned communities transferred" });
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "User was already deleted" });
+      }
+      throw err;
     }
   })
 );
@@ -224,9 +246,17 @@ adminRoutes.patch(
     const userId = req.userId!;
 
     const report = await db.report.findUnique({ where: { id } });
-    if (!report) return res.status(404).json({ error: "Report not found" });
+    if (!report) return res.status(404).json({ error: "Report not found or already deleted" });
+
+    if (req.body.action !== "REOPEN" && report.resolved) {
+      return res.status(409).json({
+        error: "This report was already handled by another admin",
+        alreadyResolved: true,
+      });
+    }
 
     if (req.body.action === "CLEAR_TAGS") {
+      let targetAlreadyDeleted = false;
       try {
         if (report.type === "SUBREDDIT") {
           const sub = await db.subreddit.update({ where: { id: report.targetId }, data: { tags: [] } });
@@ -258,31 +288,103 @@ adminRoutes.patch(
         invalidateCache("posts:");
         invalidateCache("subs:");
         invalidateCache("tags:");
-      } catch {
-        // Ignore if target deleted
+      } catch (err) {
+        if (isPrismaNotFound(err)) targetAlreadyDeleted = true;
       }
-      await db.report.update({ where: { id }, data: { resolved: true } });
-      return res.json({ message: "Tags cleared and report resolved" });
+      await db.report.updateMany({ where: { id }, data: { resolved: true } });
+      return res.json({
+        message: targetAlreadyDeleted
+          ? "Target was already deleted; report resolved"
+          : "Tags cleared and report resolved",
+        targetAlreadyDeleted,
+      });
     }
 
     if (req.body.action === "DELETE_TARGET") {
+      let targetAlreadyDeleted = false;
       try {
         if (report.type === "POST") {
-          await db.post.delete({ where: { id: report.targetId } });
+          const targetPost = await db.post.findUnique({
+            where: { id: report.targetId },
+            select: { id: true, title: true, authorId: true, subreddit: { select: { name: true } } },
+          });
+          if (!targetPost) {
+            targetAlreadyDeleted = true;
+          } else {
+            const del = await db.post.deleteMany({ where: { id: targetPost.id } });
+            if (del.count === 0) {
+              targetAlreadyDeleted = true;
+            } else if (targetPost.authorId !== userId) {
+              await db.notification.create({
+                data: {
+                  type: "MOD_ACTION",
+                  userId: targetPost.authorId,
+                  actorId: userId,
+                  message: `Your post "${targetPost.title.slice(0, 60)}" in d/${targetPost.subreddit.name} was removed by an Admin after a report review`,
+                },
+              });
+            }
+          }
         } else if (report.type === "COMMENT") {
-          await db.comment.delete({ where: { id: report.targetId } });
+          const targetComment = await db.comment.findUnique({
+            where: { id: report.targetId },
+            select: { id: true, authorId: true, postId: true, post: { select: { title: true } } },
+          });
+          if (!targetComment) {
+            targetAlreadyDeleted = true;
+          } else {
+            const del = await db.comment.deleteMany({ where: { id: targetComment.id } });
+            if (del.count === 0) {
+              targetAlreadyDeleted = true;
+            } else if (targetComment.authorId !== userId) {
+              await db.notification.create({
+                data: {
+                  type: "MOD_ACTION",
+                  userId: targetComment.authorId,
+                  actorId: userId,
+                  postId: targetComment.postId,
+                  message: `Your comment on "${targetComment.post.title.slice(0, 60)}" was removed by an Admin after a report review`,
+                },
+              });
+            }
+          }
         } else if (report.type === "SUBREDDIT") {
-          await db.post.deleteMany({ where: { subredditId: report.targetId } });
-          await db.subreddit.delete({ where: { id: report.targetId } });
+          const targetSub = await db.subreddit.findUnique({
+            where: { id: report.targetId },
+            select: { id: true, name: true, creatorId: true },
+          });
+          if (!targetSub) {
+            targetAlreadyDeleted = true;
+          } else {
+            await db.post.deleteMany({ where: { subredditId: targetSub.id } });
+            const del = await db.subreddit.deleteMany({ where: { id: targetSub.id } });
+            if (del.count === 0) {
+              targetAlreadyDeleted = true;
+            } else if (targetSub.creatorId && targetSub.creatorId !== userId) {
+              await db.notification.create({
+                data: {
+                  type: "MOD_ACTION",
+                  userId: targetSub.creatorId,
+                  actorId: userId,
+                  message: `Community d/${targetSub.name} was removed by an Admin after a report review`,
+                },
+              });
+            }
+          }
         }
         invalidateCache("posts:");
         invalidateCache("subs:");
         invalidateCache("tags:");
-      } catch {
-        // Target may already be deleted
+      } catch (err) {
+        if (isPrismaNotFound(err)) targetAlreadyDeleted = true;
       }
       await db.report.updateMany({ where: { targetId: report.targetId }, data: { resolved: true } });
-      return res.json({ message: "Target removed and reports resolved" });
+      return res.json({
+        message: targetAlreadyDeleted
+          ? "Target was already deleted; related reports resolved"
+          : "Target removed, author notified, and reports resolved",
+        targetAlreadyDeleted,
+      });
     }
 
     const nextResolved = req.body.action !== "REOPEN";

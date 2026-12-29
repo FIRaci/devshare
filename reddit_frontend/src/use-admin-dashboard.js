@@ -65,16 +65,23 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
         headers: bearerJson(),
         body: JSON.stringify({ action }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 404 || res.status === 409) {
+        toast(data.error || 'Report was already handled by another admin', { id: tid })
+        await fetchAllAdminData()
+        onDataChanged?.()
+        return
+      }
       if (!res.ok) throw new Error(data.error || 'Action failed')
       toast.success(
-        action === 'DELETE_TARGET'
-          ? 'Target removed & report resolved!'
-          : action === 'CLEAR_TAGS'
-            ? 'Spam tags cleared & report resolved!'
-            : action === 'REOPEN'
-              ? 'Report reopened'
-              : 'Report resolved',
+        data.message ||
+          (action === 'DELETE_TARGET'
+            ? 'Target removed & report resolved!'
+            : action === 'CLEAR_TAGS'
+              ? 'Spam tags cleared & report resolved!'
+              : action === 'REOPEN'
+                ? 'Report reopened'
+                : 'Report resolved'),
         { id: tid }
       )
       await fetchAllAdminData()
@@ -88,7 +95,13 @@ export function useAdminDashboard({ isAdmin, onDataChanged }) {
     const tid = toast.loading('Deleting report...')
     try {
       const res = await fetch(`${API}/admin/reports/${reportId}`, { method: 'DELETE', headers: bearer() })
-      if (!res.ok) throw new Error('Failed to delete report')
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 404) {
+        toast(data.error || 'Report was already deleted', { id: tid })
+        await fetchAllAdminData()
+        return
+      }
+      if (!res.ok) throw new Error(data.error || 'Failed to delete report')
       toast.success('Report removed', { id: tid })
       await fetchAllAdminData()
     } catch (e) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { fetchLinkPreview } from "../utils/link-preview-helper";
 import { getEffectiveMemberState } from "../utils/community-moderation";
+import { isPrismaFkError, isPrismaNotFound } from "../utils/community-ownership";
 import { asyncHandler, validateBody } from "../utils/validate";
 
 const createCommentSchema = z.object({
@@ -81,13 +82,22 @@ commentRoutes.post(
       where: { id: body.postId },
       include: { subreddit: { include: { moderators: { select: { id: true } } } } },
     });
-    if (!post) return res.status(400).json({ error: "Post not found" });
+    if (!post) return res.status(404).json({ error: "Post was deleted and can no longer be commented on" });
 
     const isSubMod =
       userRole === "ADMIN" ||
       post.subreddit.creatorId === userId ||
       post.subreddit.moderators.some((m) => m.id === userId);
     if (!isSubMod) {
+      if (post.status !== "APPROVED") {
+        return res.status(403).json({ error: "Cannot comment on an unapproved post" });
+      }
+      if (post.subreddit.isPrivate) {
+        const subMem = await db.subscription.findUnique({
+          where: { userId_subredditId: { userId, subredditId: post.subredditId } },
+        });
+        if (!subMem) return res.status(403).json({ error: "This post belongs to a private community" });
+      }
       const mState = await getEffectiveMemberState(post.subredditId, userId);
       if (mState.isBanned) {
         return res.status(403).json({ error: `You are banned from d/${post.subreddit.name}` });
@@ -96,6 +106,16 @@ commentRoutes.post(
         return res.status(403).json({
           error: `Commenting is restricted for your account in d/${post.subreddit.name}${mState.reason ? `: ${mState.reason}` : ""}`,
         });
+      }
+    }
+
+    if (body.parentId) {
+      const parentExists = await db.comment.findFirst({
+        where: { id: body.parentId, postId: body.postId },
+        select: { id: true },
+      });
+      if (!parentExists) {
+        return res.status(404).json({ error: "The comment you are replying to was deleted" });
       }
     }
 
@@ -197,6 +217,9 @@ commentRoutes.post(
 
       return res.json(comment);
     } catch (e) {
+      if (isPrismaNotFound(e) || isPrismaFkError(e)) {
+        return res.status(404).json({ error: "Post or parent comment was deleted" });
+      }
       console.error(e);
       return res.status(400).json({ error: "Could not create comment" });
     }
@@ -249,7 +272,10 @@ commentRoutes.post(
         });
       });
       return res.json({ action: "voted" });
-    } catch {
+    } catch (e) {
+      if (isPrismaNotFound(e) || isPrismaFkError(e)) {
+        return res.status(404).json({ error: "Comment was deleted" });
+      }
       return res.status(400).json({ error: "Could not vote" });
     }
   })
@@ -266,17 +292,50 @@ commentRoutes.delete(
       where: { id },
       include: { post: { include: { subreddit: { include: { moderators: { select: { id: true } } } } } } },
     });
-    if (!comment) return res.status(404).json({ error: "Not found" });
+    if (!comment) return res.status(404).json({ error: "Comment was already deleted", alreadyDeleted: true });
 
-    const isMod = comment.post.subreddit.moderators.some((m) => m.id === userId);
-    if (comment.authorId !== userId && userRole !== "ADMIN" && !isMod) {
+    const isMod =
+      comment.post.subreddit.creatorId === userId ||
+      comment.post.subreddit.moderators.some((m) => m.id === userId);
+    const isPostAuthor = comment.post.authorId === userId;
+    if (comment.authorId !== userId && !isPostAuthor && userRole !== "ADMIN" && !isMod) {
       return res.status(403).json({ error: "Forbidden" });
     }
 
     try {
-      await db.comment.delete({ where: { id } });
+      const del = await db.comment.deleteMany({ where: { id } });
+      if (del.count === 0) {
+        return res.status(404).json({ error: "Comment was already deleted", alreadyDeleted: true });
+      }
+
+      await db.report.updateMany({
+        where: { targetId: id, type: "COMMENT", resolved: false },
+        data: { resolved: true },
+      });
+
+      if (comment.authorId !== userId) {
+        const remover =
+          userRole === "ADMIN"
+            ? "an Admin"
+            : isMod
+              ? "a Community Moderator"
+              : "the post author";
+        await db.notification.create({
+          data: {
+            type: "MOD_ACTION",
+            userId: comment.authorId,
+            actorId: userId,
+            postId: comment.postId,
+            message: `Your comment on "${comment.post.title.slice(0, 60)}" was removed by ${remover}`,
+          },
+        });
+      }
+
       return res.json({ message: "Deleted" });
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Comment was already deleted", alreadyDeleted: true });
+      }
       return res.status(500).json({ error: "Failed to delete" });
     }
   })
@@ -292,7 +351,7 @@ commentRoutes.patch(
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
     const comment = await db.comment.findUnique({ where: { id } });
-    if (!comment) return res.status(404).json({ error: "Not found" });
+    if (!comment) return res.status(404).json({ error: "Comment was deleted and can no longer be edited" });
     if (comment.authorId !== userId) return res.status(403).json({ error: "Forbidden" });
 
     try {
@@ -327,7 +386,10 @@ commentRoutes.patch(
         },
       });
       return res.json(updated);
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err) || isPrismaFkError(err)) {
+        return res.status(404).json({ error: "Comment was deleted while you were editing" });
+      }
       return res.status(500).json({ error: "Failed to edit" });
     }
   })

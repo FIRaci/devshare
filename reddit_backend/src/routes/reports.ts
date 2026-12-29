@@ -31,6 +31,26 @@ reportRoutes.post(
       return res.status(400).json({ error: "Please select or enter at least one report reason" });
     }
 
+    // Verify target still exists before creating a report (prevents orphan reports on deleted items)
+    if (type === "POST") {
+      const exists = await db.post.findUnique({ where: { id: targetId }, select: { id: true } });
+      if (!exists) return res.status(404).json({ error: "This post was already deleted" });
+    } else if (type === "COMMENT") {
+      const exists = await db.comment.findUnique({ where: { id: targetId }, select: { id: true } });
+      if (!exists) return res.status(404).json({ error: "This comment was already deleted" });
+    } else if (type === "SUBREDDIT") {
+      const exists = await db.subreddit.findUnique({ where: { id: targetId }, select: { id: true } });
+      if (!exists) return res.status(404).json({ error: "This community was already deleted" });
+    }
+
+    const duplicate = await db.report.findFirst({
+      where: { reporterId: userId, type, targetId, resolved: false },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return res.status(409).json({ error: "You already have a pending report for this content" });
+    }
+
     try {
       const report = await db.report.create({
         data: {

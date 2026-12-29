@@ -16,6 +16,7 @@ import { authMiddleware } from "./auth-guard";
 import { rateLimit } from "./rate-limiter";
 import { ensureDefaultSeed } from "./bootstrap-seed";
 import { ensureFullTextSearch } from "./utils/pg-fulltext-search";
+import { isPrismaFkError, isPrismaNotFound, isPrismaUniqueError } from "./utils/community-ownership";
 import { startBotScheduler } from "./bots/bot-scheduler";
 
 const app = express();
@@ -87,6 +88,14 @@ app.use("/ai", aiRoutes);
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error("Unhandled Express error:", err);
   if (res.headersSent) return;
+  if (isPrismaNotFound(err) || isPrismaFkError(err)) {
+    res.status(404).json({ error: "Resource no longer exists" });
+    return;
+  }
+  if (isPrismaUniqueError(err)) {
+    res.status(409).json({ error: "Conflict: record already exists" });
+    return;
+  }
   res.status(500).json({ error: "Internal server error" });
 });
 

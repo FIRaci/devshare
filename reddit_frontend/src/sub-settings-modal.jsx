@@ -130,15 +130,22 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
         headers: { 'Content-Type': 'application/json', ...bearer() },
         body: JSON.stringify({ description: desc, category, tags, requirePostApproval })
       })
+      const d = await r.json().catch(() => ({}))
+      if (r.status === 404) {
+        toast.error(d.error || 'This community was deleted', { id: tid })
+        onSaved?.()
+        onClose()
+        return
+      }
       if (r.ok) {
         toast.success('Saved!', { id: tid })
         onSaved?.()
         onClose()
       } else {
-        throw new Error()
+        throw new Error(d.error || 'Failed to save')
       }
-    } catch {
-      toast.error('Failed to save', { id: tid })
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save', { id: tid })
     } finally {
       setSaving(false)
     }
@@ -153,7 +160,13 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
         headers: { 'Content-Type': 'application/json', ...bearer() },
         body: JSON.stringify({ action })
       })
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
+      if (res.status === 404 || res.status === 409) {
+        toast(d.error || 'Post was already handled or deleted', { id: tid })
+        setPendingPosts((prev) => prev.filter((p) => p.id !== postId))
+        onSaved?.()
+        return
+      }
       if (!res.ok) throw new Error(d.error || 'Action failed')
       toast.success(action === 'APPROVE' ? 'Post approved & published!' : 'Post rejected', { id: tid })
       setPendingPosts((prev) => prev.filter((p) => p.id !== postId))
@@ -174,12 +187,19 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
         headers: { 'Content-Type': 'application/json', ...bearer() },
         body: JSON.stringify(payload)
       })
-      if (!r.ok) throw new Error()
+      const d = await r.json().catch(() => ({}))
+      if (r.status === 404) {
+        toast.error(d.error || 'This community was deleted', { id: tid })
+        onSaved?.()
+        onClose()
+        return
+      }
+      if (!r.ok) throw new Error(d.error || 'Failed to save rules & policy')
       toast.success('Rules & recruitment settings saved!', { id: tid })
       onSaved?.()
       onClose()
-    } catch {
-      toast.error('Failed to save rules & policy', { id: tid })
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save rules & policy', { id: tid })
     } finally {
       setSaving(false)
     }
@@ -195,6 +215,13 @@ const SubSettingsModal = React.memo(function SubSettingsModal({
         body: JSON.stringify({ action })
       })
       const d = await r.json().catch(() => ({}))
+      if (r.status === 404 || r.status === 409) {
+        toast(d.error || 'Application was already handled or withdrawn', { id: tid })
+        setPendingApps((prev) => prev.filter((a) => a.id !== requestId))
+        fetchMembers()
+        onSaved?.()
+        return
+      }
       if (!r.ok) throw new Error(d.error || 'Action failed')
       toast.success(action === 'APPROVE' ? 'Applicant approved!' : 'Application declined', { id: tid })
       setPendingApps((prev) => prev.filter((a) => a.id !== requestId))

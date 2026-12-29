@@ -112,16 +112,19 @@ communityRecruitmentRoutes.post(
     const reqRow = await db.communityJoinRequest.findFirst({
       where: { id: requestId, subredditId: sub.id },
     });
-    if (!reqRow) return res.status(404).json({ error: "Application not found" });
+    if (!reqRow) return res.status(404).json({ error: "Application was withdrawn or no longer exists" });
     if (reqRow.status !== "PENDING") {
-      return res.status(400).json({ error: `Application has already been ${reqRow.status.toLowerCase()}` });
+      return res.status(409).json({
+        error: `Application was already ${reqRow.status.toLowerCase()} by another moderator`,
+        alreadyReviewed: true,
+      });
     }
 
     const nextStatus = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
 
-    await db.$transaction(async (tx) => {
-      await tx.communityJoinRequest.update({
-        where: { id: reqRow.id },
+    const claimed = await db.$transaction(async (tx) => {
+      const upd = await tx.communityJoinRequest.updateMany({
+        where: { id: reqRow.id, status: "PENDING" },
         data: {
           status: nextStatus,
           note: body.reason?.trim() || null,
@@ -129,6 +132,7 @@ communityRecruitmentRoutes.post(
           reviewedAt: new Date(),
         },
       });
+      if (upd.count === 0) return false;
 
       if (nextStatus === "APPROVED") {
         await tx.subscription.upsert({
@@ -137,7 +141,19 @@ communityRecruitmentRoutes.post(
           create: { userId: reqRow.userId, subredditId: sub.id },
         });
       }
+      return true;
     });
+
+    if (!claimed) {
+      const current = await db.communityJoinRequest.findUnique({ where: { id: reqRow.id }, select: { status: true } });
+      if (!current) {
+        return res.status(404).json({ error: "Application was withdrawn by the user" });
+      }
+      return res.status(409).json({
+        error: `Application was already ${current.status.toLowerCase()} by another moderator`,
+        alreadyReviewed: true,
+      });
+    }
 
     if (reqRow.userId !== userId) {
       await db.notification.create({

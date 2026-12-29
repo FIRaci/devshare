@@ -215,7 +215,14 @@ export function useCreatePostForm({ initialPost = null, lockedSubreddit = null, 
         headers: bearerJson(),
         body: JSON.stringify(payload)
       })
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
+      if (isEdit && res.status === 404) {
+        clearArticleDraft(draftKey)
+        toast.error(d.error || 'This post was deleted and can no longer be edited', { id: tId })
+        onSuccess?.({ _deleted: true, id: initialPost.id })
+        onClose()
+        return
+      }
       if (!res.ok) {
         const errMsg = d.error || 'Failed to publish article'
         setServerError(errMsg)

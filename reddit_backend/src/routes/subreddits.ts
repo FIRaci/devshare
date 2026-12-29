@@ -5,6 +5,7 @@ import { normalizeTags, sanitizeCategory } from "../utils/tag-helper";
 import { invalidateBm25Index } from "../utils/bm25-search";
 import { enqueuePostVectorSync } from "../utils/vector-sync";
 import { getEffectiveMemberState, isSubAdmin } from "../utils/community-moderation";
+import { isPrismaNotFound, transferSubredditOwnership } from "../utils/community-ownership";
 import { asyncHandler, validateBody } from "../utils/validate";
 import { communityMemberRoutes } from "./community-members";
 import {
@@ -214,7 +215,10 @@ subredditRoutes.patch(
       invalidateCache("posts:");
       invalidateBm25Index();
       return res.json(updated);
-    } catch {
+    } catch (err) {
+      if (isPrismaNotFound(err)) {
+        return res.status(404).json({ error: "Community was deleted and no longer exists" });
+      }
       return res.status(500).json({ error: "Failed to update community" });
     }
   })
@@ -302,16 +306,47 @@ subredditRoutes.post(
     }
 
     const post = await db.post.findFirst({ where: { id: postId, subredditId: sub.id } });
-    if (!post) return res.status(404).json({ error: "Post not found" });
+    if (!post) return res.status(404).json({ error: "Post was deleted by the author" });
     if (post.status !== "PENDING") {
-      return res.status(400).json({ error: `Post has already been ${post.status.toLowerCase()}` });
+      return res.status(409).json({
+        error: `Post was already ${post.status.toLowerCase()} by another moderator`,
+        alreadyModerated: true,
+      });
     }
 
     const nextStatus = req.body.action === "APPROVE" ? "APPROVED" : "REJECTED";
-    const updated = await db.post.update({
-      where: { id: post.id },
+
+    if (nextStatus === "APPROVED") {
+      const authorStillMember = await db.subscription.findUnique({
+        where: { userId_subredditId: { userId: post.authorId, subredditId: sub.id } },
+      });
+      const authorIsSubAdmin = sub.creatorId === post.authorId || sub.moderators.some((m) => m.id === post.authorId);
+      if (!authorStillMember && !authorIsSubAdmin) {
+        await db.post.deleteMany({ where: { id: post.id, status: "PENDING" } });
+        invalidateCache("posts:");
+        return res.status(409).json({
+          error: "Author already left this community; pending post has been removed",
+          authorLeft: true,
+        });
+      }
+    }
+
+    const claim = await db.post.updateMany({
+      where: { id: post.id, status: "PENDING" },
       data: { status: nextStatus },
     });
+    if (claim.count === 0) {
+      const current = await db.post.findUnique({ where: { id: post.id }, select: { status: true } });
+      if (!current) {
+        return res.status(404).json({ error: "Post was deleted by the author" });
+      }
+      return res.status(409).json({
+        error: `Post was already ${current.status.toLowerCase()} by another moderator`,
+        alreadyModerated: true,
+      });
+    }
+
+    const updated = await db.post.findUnique({ where: { id: post.id } });
 
     if (post.authorId !== userId) {
       await db.notification.create({
@@ -368,9 +403,16 @@ subredditRoutes.post(
     if (!target) return res.status(404).json({ error: "User not found" });
 
     try {
-      await db.subreddit.update({
-        where: { id: sub.id },
-        data: { moderators: { connect: { id: target.id } } },
+      await db.$transaction(async (tx) => {
+        await tx.subreddit.update({
+          where: { id: sub.id },
+          data: { moderators: { connect: { id: target.id } } },
+        });
+        await tx.subscription.upsert({
+          where: { userId_subredditId: { userId: target.id, subredditId: sub.id } },
+          update: {},
+          create: { userId: target.id, subredditId: sub.id },
+        });
       });
       invalidateCache("subs:");
       return res.json({ message: `u/${target.username} added as moderator` });
@@ -421,12 +463,25 @@ subredditRoutes.delete(
     }
 
     try {
-      await db.post.deleteMany({ where: { subredditId: sub.id } });
-      await db.subreddit.delete({ where: { name } });
+      const del = await db.$transaction(async (tx) => {
+        await tx.post.deleteMany({ where: { subredditId: sub.id } });
+        await tx.report.updateMany({
+          where: { targetId: sub.id, type: "SUBREDDIT", resolved: false },
+          data: { resolved: true },
+        });
+        return tx.subreddit.deleteMany({ where: { id: sub.id } });
+      });
+      if (del.count === 0) {
+        return res.status(404).json({ error: "Community was already deleted", alreadyDeleted: true });
+      }
       invalidateCache("subs:");
       invalidateCache("posts:");
+      invalidateCache("tags:");
       return res.json({ success: true });
     } catch (e) {
+      if (isPrismaNotFound(e)) {
+        return res.status(404).json({ error: "Community was already deleted", alreadyDeleted: true });
+      }
       console.error(e);
       return res.status(500).json({ error: "Failed to delete" });
     }
@@ -455,11 +510,28 @@ subredditRoutes.post(
 
       if (existing) {
         if (body?.leave) {
-          await db.subscription.delete({
-            where: { userId_subredditId: { userId, subredditId: sub.id } },
+          let ownershipTransferred = false;
+          await db.$transaction(async (tx) => {
+            await tx.post.deleteMany({
+              where: { subredditId: sub.id, authorId: userId, status: "PENDING" },
+            });
+            await tx.subscription.deleteMany({
+              where: { userId, subredditId: sub.id },
+            });
+
+            if (sub.creatorId === userId) {
+              const transfer = await transferSubredditOwnership(tx, sub.id, userId, "CREATOR_LEFT");
+              ownershipTransferred = Boolean(transfer.newOwnerId);
+            } else if (sub.moderators.some((m) => m.id === userId)) {
+              await tx.subreddit.update({
+                where: { id: sub.id },
+                data: { moderators: { disconnect: { id: userId } } },
+              });
+            }
           });
           invalidateCache("subs:");
-          return res.json({ action: "left" });
+          invalidateCache("posts:");
+          return res.json({ action: "left", ownershipTransferred });
         }
         // Already a member (e.g. approved via join request while the client
         // still had a stale snapshot): join must be idempotent, not a toggle-off
